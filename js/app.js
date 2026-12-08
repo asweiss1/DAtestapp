@@ -57,6 +57,7 @@ import { signedPhotoUrls, syncAll } from "./sync.js";
 import { tourSteps } from "./tour.js";
 import { renderApp } from "./ui.js";
 import { fetchNwsWeather, heatAlert, vineyardPoint } from "./weather.js";
+import { allowsServiceWorker, demoCatalog } from "./demo.js";
 
 const KEY_BY_TABLE = {
   blocks: "blocks",
@@ -2281,6 +2282,7 @@ async function refreshWeatherNow({ force = false } = {}) {
 
 function registerSW() {
   if (!("serviceWorker" in navigator)) return;
+  if (!allowsServiceWorker(location.hostname)) return;
   navigator.serviceWorker.register("./sw.js").catch(() => {});
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data?.type === "sync") syncNow();
@@ -2292,8 +2294,6 @@ function startDemo() {
   const role = flag === "manager" ? "manager" : flag === "developer" ? "developer" : "employee";
   const userId = "44444444-4444-4444-8444-444444444444";
   const vineyardId = "55555555-5555-4555-8555-555555555555";
-  const blockId = "11111111-1111-4111-8111-111111111111";
-  const taskId = "22222222-2222-4222-8222-222222222222";
   const sam = "66666666-6666-4666-8666-666666666666";
   state.demo = true;
   state.online = typeof navigator === "undefined" ? true : navigator.onLine;
@@ -2318,7 +2318,8 @@ function startDemo() {
   state.role = role;
   state.year = seasonYear("America/Phoenix");
   state.data = emptyData();
-  state.data.blocks = [{ id: blockId, name: "DA Tannat", variety: "Tannat", row_count: 4, plant_count: 100, sort_order: 1 }];
+  const catalog = demoCatalog();
+  state.data.blocks = catalog.blocks.map((row) => ({ ...row, vineyard_id: vineyardId }));
   state.data.quotes = BUNDLED_QUOTES.map((row) => ({ ...row, vineyard_id: vineyardId }));
   state.data.facts = BUNDLED_FACTS.map((row) => ({ ...row, vineyard_id: vineyardId }));
   state.data.notes = BUNDLED_NOTES.map((row) => ({ ...row, vineyard_id: vineyardId }));
@@ -2333,8 +2334,8 @@ function startDemo() {
     notes: "",
     archived: false,
   }];
-  state.data.tasks = [{ id: taskId, slug: "leaf-pulling", label: "Leaf pulling", sort_order: 1 }];
-  state.data.areas = [{ id: "33333333-3333-4333-8333-333333333333", name: "Non-field work", kind: "non_field", is_system: true, sort_order: 0 }];
+  state.data.tasks = catalog.tasks.map((row) => ({ ...row, vineyard_id: vineyardId }));
+  state.data.areas = catalog.areas.map((row) => ({ ...row, vineyard_id: vineyardId }));
   state.data.members = [{ id: "m1", user_id: userId, vineyard_id: vineyardId, role, active: true }];
   state.data.profiles = [state.profile];
   state.data.members.push({ id: "m2", user_id: sam, vineyard_id: vineyardId, role: "employee", active: true });
