@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { allowsServiceWorker, demoCatalog } from "../js/demo.js";
+import { renderApp } from "../js/ui.js";
+
+// Copied from public.blocks / public.tasks / public.areas on project
+// skpburnqszcrwuftizsw. Spellings stay as stored. plant_count is null on every block.
+const BLOCKS = [
+  ["DA Tannat", "Tannat", 40, null, 1],
+  ["DA Cabernet", "Cabernet", 40, null, 2],
+  ["DA Tempranillo", "Tempranillo", 40, null, 3],
+  ["DA Malvasia", "Malvasia Bianca", 40, null, 4],
+  ["DA Greco de Tuffo", "Greco de Tuffo", 40, null, 5],
+  ["DA Syrah", "Syrah", 40, null, 6],
+  ["DA Vermentino", "Vermentino", 40, null, 7],
+  ["DA Counois", "Counois", 40, null, 8],
+  ["DA Seyval Blanc", "Seyval Blanc", 40, null, 9],
+  ["HM Petit Sirah", "Petit Sirah", 40, null, 10],
+  ["HM Toraldego", "Teroldego", 40, null, 11],
+  ["HM Syrah 525", "Syrah 525", 40, null, 12],
+  ["HM Syrah 471", "Syrah 471", 40, null, 13],
+  ["HM Grenach", "Grenach", 40, null, 14],
+];
+
+const TASKS = [
+  ["long-pruning", "Long pruning", 1],
+  ["short-pruning", "Short pruning", 2],
+  ["shoot-thinning", "Shoot thinning", 3],
+  ["lateral-pulling", "Lateral pulling", 4],
+  ["leaf-pulling", "Leaf pulling", 5],
+  ["fruit-drop", "Fruit drop", 6],
+  ["rot-removal", "Rot removal", 7],
+  ["bird-nets-up", "Bird nets up", 8],
+  ["bird-nets-removed", "Bird nets removed", 9],
+  ["harvest", "Harvest", 10],
+];
+
+function screen(role, route, extra = {}) {
+  const catalog = demoCatalog();
+  return {
+    route,
+    param: extra.param || (route === "block" ? catalog.blocks[0]?.id || "" : ""),
+    session: { user: { id: "u1", email: "crew@da.test" } },
+    userId: "u1",
+    profile: { id: "u1", display_name: role === "manager" ? "Morgan" : role === "developer" ? "Aaron" : "Ada", theme: "sage" },
+    vineyard: { id: "v1", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00", edit_window_days: 3 },
+    role,
+    year: 2026,
+    tab: "tasks",
+    online: true,
+    outbox: 0,
+    syncing: false,
+    notice: "",
+    syncError: "",
+    modal: null,
+    flow: extra.flow || { step: "place", crew: {} },
+    data: {
+      blocks: catalog.blocks,
+      tasks: catalog.tasks,
+      areas: catalog.areas,
+      passes: [],
+      passTasks: [],
+      chemicals: [],
+      labor: [],
+      rows: [],
+      sprays: [],
+      watering: [],
+      weeds: [],
+      samples: [],
+      equipment: [],
+      serviceTypes: [],
+      serviceLogs: [],
+      contractors: [],
+      members: [
+        { id: "m1", user_id: "u1", role, active: true },
+        { id: "m2", user_id: "sam", role: "employee", active: true },
+      ],
+      profiles: [
+        { id: "u1", display_name: role === "manager" ? "Morgan" : role === "developer" ? "Aaron" : "Ada" },
+        { id: "sam", display_name: "Sam" },
+      ],
+      invites: [],
+      wages: role === "manager" ? [{ id: "w1", user_id: "sam", hourly_rate: 18, effective_from: "2026-01-01" }] : [],
+      bugs: [],
+      seasons: [],
+      quotes: [],
+      facts: [],
+      notes: [],
+    },
+  };
+}
+
+test("demo catalog is the stored block, task, and area lists", () => {
+  const catalog = demoCatalog();
+  assert.deepEqual(
+    catalog.blocks.map((row) => [row.name, row.variety, row.row_count, row.plant_count, row.sort_order]),
+    BLOCKS,
+  );
+  assert.deepEqual(
+    catalog.tasks.map((row) => [row.slug, row.label, row.sort_order]),
+    TASKS,
+  );
+  assert.deepEqual(
+    catalog.areas.map((row) => [row.name, row.kind, row.is_system, row.sort_order]),
+    [["Non-field work", "non_field", true, 0]],
+  );
+  const dumped = JSON.stringify(catalog);
+  assert.doesNotMatch(dumped, /hourly_rate|email|display_name|wage/i);
+  for (const row of [...catalog.blocks, ...catalog.tasks, ...catalog.areas]) {
+    assert.equal(row.archived, false);
+    assert.equal(row.deleted_at, null);
+    assert.equal(row.vineyard_id, undefined);
+  }
+});
+
+test("employee, manager, and developer demo screens list every block and task", () => {
+  const { blocks, tasks } = demoCatalog();
+  for (const role of ["employee", "manager", "developer"]) {
+    const home = renderApp(screen(role, "home"));
+    const place = renderApp(screen(role, "work"));
+    const taskStep = renderApp(screen(role, "work", {
+      flow: { step: "task", blockId: blocks[0].id, crew: {} },
+    }));
+    const block = renderApp(screen(role, "block", { param: blocks[0].id }));
+    for (const [name, variety, rows] of BLOCKS) {
+      assert.ok(home.includes(name), `${role} home missing ${name}`);
+      assert.ok(home.includes(`${rows} rows`), `${role} home missing row count`);
+      assert.ok(home.includes(variety), `${role} home missing ${variety}`);
+      assert.ok(place.includes(name), `${role} place picker missing ${name}`);
+    }
+    assert.ok(place.includes("Non-field work"), `${role} place picker missing area`);
+    const taskButtons = taskStep.match(/data-act="pick-task"/g) || [];
+    assert.equal(taskButtons.length, tasks.length, `${role} task picker count`);
+    for (const [, label] of TASKS) {
+      assert.ok(taskStep.includes(`>${label}<`) || taskStep.includes(`>${label}</strong>`), `${role} task picker missing ${label}`);
+      assert.ok(block.includes(label), `${role} block tasks tab missing ${label}`);
+    }
+    assert.equal(home.includes("Current wage"), false);
+    assert.equal(taskStep.includes("Current wage"), false);
+    assert.equal(taskStep.includes("$18"), false);
+  }
+  const crew = renderApp(screen("manager", "crew"));
+  assert.match(crew, /Sam/);
+  assert.match(crew, /\$18\.00/);
+  const employeeCrew = renderApp(screen("employee", "crew"));
+  assert.doesNotMatch(employeeCrew, /\$18|Current wage|Hourly wage/);
+});
+
+test("demo loads the catalog in memory and skips the service worker off GitHub Pages", () => {
+  const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const start = app.slice(app.indexOf("function startDemo"), app.indexOf("async function startAuth"));
+  assert.match(start, /demoCatalog\(/);
+  assert.match(start, /hourly_rate: 18/);
+  assert.match(start, /"Ada"/);
+  assert.match(start, /"Morgan"/);
+  assert.match(start, /"Aaron"/);
+  assert.match(start, /"Sam"/);
+  assert.doesNotMatch(start, /\.from\(|\.select\(|rpc\(/);
+  assert.match(app, /allowsServiceWorker\(location\.hostname\)/);
+  assert.equal(allowsServiceWorker("asweiss1.github.io"), true);
+  assert.equal(allowsServiceWorker("localhost"), true);
+  assert.equal(allowsServiceWorker("127.0.0.1"), true);
+  assert.equal(allowsServiceWorker("raw.githack.com"), false);
+  assert.equal(allowsServiceWorker("cdn.jsdelivr.net"), false);
+});

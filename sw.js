@@ -16,6 +16,7 @@ const ASSETS = [
   "./js/tour.js",
   "./js/ui.js",
   "./js/app.js",
+  "./js/demo.js",
   "./manifest.webmanifest",
   "./vendor/supabase.js",
   "./icons/icon-192.png",
