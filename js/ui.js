@@ -7,15 +7,28 @@ import { pickQuote, quotesToShow, quoteVisitKey } from "./quotes.js";
 import { tourSteps } from "./tour.js";
 import { heatAlert, stationUrl, weatherLines } from "./weather.js";
 import {
+  applicationLabel,
+  blockWaterHours,
   countStatus,
   elapsedSeconds,
+  filterSprays,
   formatDuration,
   formatHours,
+  formatWhen,
+  logTouches,
+  mixLimits,
   openCrewJobs,
   openJobFor,
+  ranchOf,
+  rateBasisLabel,
+  reentryUntil,
   rowStatus,
+  siteLabel,
+  sprayBlockIds,
+  sprayProductLines,
   sumPassHours,
   sumTaskHours,
+  totalApplied,
   vineyardToday,
 } from "./logic.js";
 
@@ -228,6 +241,10 @@ function home(state) {
     <p class="note">${esc(banner)}</p>
     ${factCard(state)}
     ${openJobFor(state.data.labor, state.userId) ? "" : `<button class="big" type="button" data-act="go" data-href="#/work">Start work</button>`}
+    <div class="pair">
+      <button class="big" type="button" data-act="go" data-href="#/sprays">Sprays</button>
+      <button class="big" type="button" data-act="go" data-href="#/irrigation">Irrigation</button>
+    </div>
     <button class="ghost" type="button" data-act="go" data-href="#/export">Export</button>
     ${blocks.map((b) => `<button class="tile" type="button" data-act="go" data-href="#/block/${b.id}">
       <span><strong>${esc(b.name)}</strong><p class="meta">${b.row_count} rows${b.variety ? ` · ${esc(b.variety)}` : ""}</p></span>
@@ -310,9 +327,9 @@ function blockScreen(state) {
   if (!block) return shell(state, `<p>That block is not on this phone.</p>`);
   const tab = state.tab || "tasks";
   const tasks = byName(alive(state.data.tasks));
-  const water = state.data.watering.filter((w) => !w.deleted_at && w.block_id === block.id && w.season_year === state.year);
+  const water = (state.data.watering || []).filter((w) => !w.deleted_at && w.season_year === state.year && logTouches(w, block.id, state.data.waterBlocks, "watering_id"));
   const weeds = state.data.weeds.filter((w) => !w.deleted_at && w.block_id === block.id && w.season_year === state.year);
-  const hours = water.reduce((s, w) => s + Number(w.hours || 0), 0);
+  const hours = blockWaterHours(state.data.watering, state.data.waterBlocks, block.id, state.year);
   const plants = Number(block.plant_count);
   const tabs = ["tasks", "water", "foliar", "herbicide", "weeds"].map((id) => {
     const label = { tasks: "Tasks", water: "Water", foliar: "Foliar", herbicide: "Herbicide", weeds: "Weeds" }[id];
@@ -363,7 +380,7 @@ function blockScreen(state) {
 }
 
 function sprayPanel(state, block, kind) {
-  const list = state.data.sprays.filter((s) => !s.deleted_at && s.block_id === block.id && s.kind === kind && s.season_year === state.year)
+  const list = state.data.sprays.filter((s) => !s.deleted_at && s.block_id === block.id && s.kind === kind && s.season_year === state.year && !(state.data.sprayBlocks || []).some((link) => !link.deleted_at && link.spray_id === s.id))
     .sort((a, b) => String(b.spray_date).localeCompare(String(a.spray_date)));
   const current = list.find((s) => s.id === state.sprayId) || list[0];
   const chems = alive(state.data.chemicals).filter((c) => kind === "herbicide" ? c.category === "herbicide" : c.category !== "herbicide");
@@ -371,8 +388,13 @@ function sprayPanel(state, block, kind) {
   for (const c of chems) (groups[c.category] ||= []).push(c);
   const options = Object.entries(groups).map(([cat, rows]) => `<optgroup label="${esc(cat)}">${rows.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</optgroup>`).join("");
   const label = kind === "herbicide" ? "Herbicide" : "Foliar";
+  const covering = (state.data.sprays || []).filter((s) => !s.deleted_at && s.season_year === state.year && s.kind === kind && logTouches(s, block.id, state.data.sprayBlocks, "spray_id"));
   return `${weatherCard(state)}
-    <p class="note">${label} is logged each pass. Start a new one when the mix or the date changes.</p>
+    <p class="note">${label} is logged each pass. A mix that includes this block is listed here. Start a new one when the mix or the date changes.</p>
+    ${covering.map((s) => {
+      const names = sprayProductLines(s, state.data.sprayProducts).map((line) => line.product_name || line.chemical_name).filter(Boolean).join(", ");
+      return `<button class="tile" type="button" data-act="go" data-href="#/spray/${s.id}"><span><strong>${esc(s.spray_date)} · ${esc(names || s.chemical_name)}</strong><p class="meta">${esc(applicationLabel(s))}</p></span></button>`;
+    }).join("")}
     <form class="form" id="spray-form">
       <input type="hidden" name="kind" value="${kind}" />
       <input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required />
@@ -504,7 +526,7 @@ function exportScreen(state) {
       ${["task", "pass", "both"].map((id) => `<button type="button" class="${state.laborMode === id ? "on" : ""}" data-act="labor-mode" data-id="${id}">${id === "both" ? "Both" : id === "task" ? "By task" : "By pass"}</button>`).join("")}
     </div>
     ${manager ? `<p class="muted">Labor cost uses each person's wage on the day they worked. It is a total per task or pass, not a list of people.</p>` : `<p class="muted">This login shows hours, not wages or cost.</p>`}
-    ${[["overview", "Vineyard overview"], ["sprays", "Sprays log"], ["blocks", "Block-by-block"], ["labor", "Labor"]].map(([id, label]) => `<section class="panel stack">
+    ${[["overview", "Vineyard overview"], ["sprays", "Arizona application log"], ["blocks", "Block-by-block"], ["labor", "Labor"]].map(([id, label]) => `<section class="panel stack">
       <h2>${label}</h2>
       <button class="big" type="button" data-act="share-csv" data-id="${id}">Share CSV spreadsheet</button>
       <button class="ghost" type="button" data-act="share-text" data-id="${id}">Share written report</button>
@@ -913,5 +935,185 @@ export function renderApp(state) {
   if (route === "settings") return settingsScreen(state);
   if (route === "bug") return bugScreen(state);
   if (route === "bugs") return bugsScreen(state);
+  if (route === "sprays") return spraysScreen(state);
+  if (route === "spray") return sprayForm(state);
+  if (route === "irrigation") return irrigationScreen(state);
   return home(state);
+}
+
+function blockChoices(state) {
+  const blocks = byName(alive(state.data.blocks));
+  const groups = [
+    ["DA Ranch", blocks.filter((b) => ranchOf(b) === "DA Ranch")],
+    ["House Mountain", blocks.filter((b) => ranchOf(b) === "House Mountain")],
+  ];
+  return groups.map(([ranch, rows]) => `
+    <p class="meta">${esc(ranch)}</p>
+    <button class="ghost" type="button" data-act="ranch-all" data-ranch="${esc(ranch)}">Select all ${esc(ranch)}</button>
+    ${rows.map((b) => `<label class="check"><input type="checkbox" name="block" value="${b.id}" data-ranch="${esc(ranch)}" ${state.sprayDraft?.blockIds?.includes(b.id) ? "checked" : ""}/> ${esc(b.name)}</label>`).join("")}
+  `).join("");
+}
+
+function spraysScreen(state) {
+  const query = state.sprayFilter || {};
+  const rows = filterSprays(state.data.sprays, query, { links: state.data.sprayBlocks, products: state.data.sprayProducts })
+    .sort((a, b) => String(b.spray_date).localeCompare(String(a.spray_date)));
+  const lead = state.role === "manager" || state.role === "developer";
+  return shell(state, `
+    <h2>Sprays</h2>
+    <p class="note">One mix is one record. Tick every block in that tank, then add each product.</p>
+    <button class="big" type="button" data-act="go" data-href="#/spray/new">Log a spray</button>
+    <form class="form" id="spray-search">
+      <input name="date" type="date" value="${esc(query.date || "")}" />
+      <select name="block"><option value="">Any block</option>${byName(alive(state.data.blocks)).map((b) => `<option value="${b.id}" ${query.blockId === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}</select>
+      <input name="product" placeholder="Product" value="${esc(query.product || "")}" />
+      <select name="type"><option value="">Any type</option>${[["canopy", "Canopy spray"], ["fertigation", "Fertigation"], ["herbicide", "Herbicide"]].map(([id, label]) => `<option value="${id}" ${query.type === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+      <button class="ghost" type="submit">Search</button>
+    </form>
+    <ul class="list">${rows.map((spray) => {
+      const names = sprayProductLines(spray, state.data.sprayProducts).map((line) => line.product_name || line.chemical_name).filter(Boolean).join(", ");
+      const blocks = sprayBlockIds(spray, state.data.sprayBlocks).map((id) => state.data.blocks.find((b) => b.id === id)?.name).filter(Boolean).join(", ");
+      const limits = mixLimits(sprayProductLines(spray, state.data.sprayProducts));
+      return `<li><button class="tile" type="button" data-act="go" data-href="#/spray/${spray.id}"><span><strong>${esc(spray.spray_date)} · ${esc(applicationLabel(spray))}</strong><p class="meta">${esc(blocks || "Block not recorded")} · ${esc(names || spray.chemical_name || "Product")}${limits.reiHours == null ? "" : ` · REI ${limits.reiHours} h`}</p></span></button></li>`;
+    }).join("") || `<li><div>No sprays yet.</div></li>`}</ul>
+    ${lead ? applicatorEditor(state) : ""}
+  `);
+}
+
+function applicatorEditor(state) {
+  const people = (state.data.profiles || []).filter((p) => p && !p.deleted_at);
+  const rows = (state.data.applicators || []).filter((a) => !a.deleted_at).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0) || String(a.name).localeCompare(String(b.name)));
+  return `<section class="panel"><h2>Applicators</h2>
+    <p class="muted">People who spray. The license number fills in when their name is chosen on a log. The log keeps the name and number from that day.</p>
+    <form class="form" id="applicator-form">
+      <input name="name" placeholder="Name" required />
+      <select name="profile_id"><option value="">Not linked to a sign-in</option>${people.map((p) => `<option value="${p.id}">${esc(p.display_name || "Crew")}</option>`).join("")}</select>
+      <input name="az_license" placeholder="AZ license number (can be added later)" />
+      <input name="license_expires" type="date" />
+      <button class="ghost" type="submit">Add applicator</button>
+    </form>
+    <ul class="list">${rows.map((a) => `<li><form class="form" data-applicator="${a.id}">
+      <input name="name" value="${esc(a.name)}" required />
+      <input name="az_license" value="${esc(a.az_license || "")}" placeholder="AZ license number" />
+      <input name="license_expires" type="date" value="${esc(a.license_expires || "")}" />
+      <label class="check"><input type="checkbox" name="active" ${a.active === false ? "" : "checked"}/> Active</label>
+      <button class="ghost" type="submit">Save</button>
+    </form></li>`).join("")}</ul>
+  </section>`;
+}
+
+function sprayForm(state) {
+  const existing = state.param && state.param !== "new"
+    ? (state.data.sprays || []).find((row) => row.id === state.param && !row.deleted_at)
+    : null;
+  if (existing) return sprayDetail(state, existing);
+  const draft = state.sprayDraft || { products: [{}], blockIds: [] };
+  const applicators = (state.data.applicators || []).filter((a) => a.active !== false && !a.deleted_at);
+  const limits = mixLimits(draft.products);
+  const until = formatWhen(reentryUntil(draft.spray_date, draft.started_time, limits.reiHours));
+  return shell(state, `
+    <h2>Log a spray</h2>
+    <p class="note">Required for the Arizona application log: applicator, AZ license, date, time, ranch and blocks, total acres, each product with its active ingredient, EPA number and total applied, the crop, and the REI.</p>
+    ${limits.reiHours == null ? "" : `<p class="banner">Longest REI is ${limits.reiHours} hours${limits.reiName ? ` (${esc(limits.reiName)})` : ""}.${until ? ` Do not re-enter until ${esc(until)}.` : ""}${limits.phiDays == null ? "" : ` Longest PHI is ${limits.phiDays} days${limits.phiName ? ` (${esc(limits.phiName)})` : ""}.`}</p>`}
+    <form class="form" id="spray-record">
+      <select name="applicator_id" data-act="pick-applicator" required>
+        <option value="">Applicator</option>
+        ${applicators.map((a) => `<option value="${a.id}" ${draft.applicator_id === a.id ? "selected" : ""}>${esc(a.name)}${a.az_license ? ` · ${esc(a.az_license)}` : ""}</option>`).join("")}
+      </select>
+      <input name="az_license" placeholder="AZ license number" value="${esc(draft.az_license || "")}" />
+      ${String(draft.az_license || "").trim() ? "" : `<p class="banner" id="license-warn">AZ license # is missing. The spray can still be saved. A manager can fill the number in on Applicators.</p>`}
+      <input name="date" type="date" value="${esc(draft.spray_date || vineyardToday(state.vineyard.timezone))}" required />
+      <div class="pair"><input name="start" type="time" value="${esc(draft.started_time || "")}" required /><input name="end" type="time" value="${esc(draft.ended_time || "")}" /></div>
+      ${blockChoices(state)}
+      <input name="site_name" placeholder="Ranch / site" value="${esc(draft.site_name || "")}" />
+      <input name="acres" inputmode="decimal" placeholder="Total acres" value="${esc(draft.total_acres || "")}" required />
+      <select name="application_type">
+        ${[["canopy", "Canopy spray"], ["fertigation", "Fertigation"], ["herbicide", "Herbicide"]].map(([id, label]) => `<option value="${id}" ${(draft.application_type || "canopy") === id ? "selected" : ""}>${label}</option>`).join("")}
+      </select>
+      <div class="pair"><input name="tank_gallons" inputmode="decimal" placeholder="Tank size (gal)" value="${esc(draft.tank_gallons || "")}" required /><input name="tank_count" inputmode="decimal" placeholder="Number of tanks" value="${esc(draft.tank_count || "")}" required /></div>
+      <input name="crop" placeholder="Crop" value="${esc(draft.crop || "Wine grapes")}" required />
+      ${draft.products.map((product, i) => productLine(state, product, i)).join("")}
+      <button class="ghost" type="button" data-act="add-product">Add another product</button>
+      <input name="rec_number" placeholder="Rec # (optional)" value="${esc(draft.rec_number || "")}" />
+      <input name="notes" placeholder="Notes (optional)" value="${esc(draft.notes || "")}" />
+      <input name="photo" type="file" accept="image/*" />
+      <button class="big" type="submit">Save spray</button>
+    </form>
+    ${(state.sprayErrors || []).map((line) => `<p class="banner">${esc(line)}</p>`).join("")}
+  `);
+}
+
+function productLine(state, product, i) {
+  const units = ["fl oz", "oz", "lb", "pt", "qt", "gal", "%"];
+  const bases = [["per_acre", "per acre"], ["per_100_gal", "per 100 gal tank"], ["per_tank", "per tank"]];
+  const query = state.chemQuery && String(state.chemLine) === String(i) ? state.chemQuery : "";
+  return `<section class="panel"><h2>Product ${i + 1}</h2>
+    <input data-act="chem-find" data-line="${i}" placeholder="Type to find a product" value="${esc(query)}" />
+    <div id="chem-hits-${i}">${query ? chemHits(state, i, query) : ""}</div>
+    <input name="product_name_${i}" placeholder="Product name" value="${esc(product.product_name || "")}" required />
+    <input name="active_${i}" placeholder="Active ingredient" value="${esc(product.active_ingredient || "")}" required />
+    <input name="epa_${i}" placeholder="EPA registration #" value="${esc(product.epa_reg || "")}" required />
+    <input name="amount_${i}" inputmode="decimal" placeholder="Amount" value="${esc(product.amount || "")}" />
+    <select name="unit_${i}">${units.map((unit) => `<option ${product.unit === unit ? "selected" : ""}>${esc(unit)}</option>`).join("")}</select>
+    <select name="basis_${i}">${bases.map(([id, label]) => `<option value="${id}" ${product.rate_basis === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+    <input name="total_${i}" placeholder="Total applied (fills from the rate)" value="${esc(product.total_applied || "")}" />
+    <div class="pair"><input name="rei_${i}" inputmode="decimal" placeholder="REI hours" value="${esc(product.rei_hours ?? "")}" /><input name="phi_${i}" inputmode="decimal" placeholder="PHI days" value="${esc(product.phi_days ?? "")}" /></div>
+    <input name="signal_${i}" placeholder="Signal word" value="${esc(product.signal_word || "")}" />
+    <textarea name="ppe_${i}" placeholder="PPE">${esc(product.ppe || "")}</textarea>
+    ${product.rei_note ? `<p class="meta">Label REI: ${esc(product.rei_note)}</p>` : ""}
+    ${product.phi_note ? `<p class="meta">Label PHI: ${esc(product.phi_note)}</p>` : ""}
+    ${i > 0 ? `<button class="danger" type="button" data-act="drop-product" data-line="${i}">Remove product</button>` : ""}
+  </section>`;
+}
+
+export function chemHits(state, line, query) {
+  const needle = String(query || "").trim().toLowerCase();
+  if (needle.length < 1) return "";
+  const hits = (state.data.chemicals || [])
+    .filter((row) => !row.deleted_at && !row.archived)
+    .filter((row) => `${row.name} ${row.active_ingredient || ""} ${row.epa_reg || ""} ${row.label_source || ""}`.toLowerCase().includes(needle))
+    .slice(0, 12);
+  if (!hits.length) return `<p class="muted">No product matches.</p>`;
+  return hits.map((row) => `<button class="tile" type="button" data-act="pick-chem" data-line="${line}" data-id="${row.id}"><span><strong>${esc(row.name)}</strong><p class="meta">${esc(row.epa_reg || "No EPA number")} · REI ${row.rei_hours == null ? "see label" : `${row.rei_hours} h`} · ${esc(row.label_source || "")}</p></span></button>`).join("");
+}
+
+function sprayDetail(state, spray) {
+  const lines = sprayProductLines(spray, state.data.sprayProducts);
+  const limits = mixLimits(lines);
+  const until = formatWhen(reentryUntil(spray.spray_date, spray.started_time, limits.reiHours));
+  const blocks = sprayBlockIds(spray, state.data.sprayBlocks).map((id) => state.data.blocks.find((b) => b.id === id)?.name).filter(Boolean);
+  return shell(state, `
+    <h2>${esc(applicationLabel(spray))}</h2>
+    ${limits.reiHours == null ? "" : `<p class="banner">Longest REI is ${limits.reiHours} hours${limits.reiName ? ` (${esc(limits.reiName)})` : ""}.${until ? ` Do not re-enter until ${esc(until)}.` : ""}${limits.phiDays == null ? "" : ` Longest PHI is ${limits.phiDays} days.`}</p>`}
+    ${String(spray.az_license || "").trim() ? "" : `<p class="banner">AZ license # is missing. A manager can add it under Applicators, and this record will keep that number.</p>`}
+    <p class="meta">${esc(spray.applicator_name || "Applicator not recorded")}${String(spray.az_license || "").trim() ? ` · Lic ${esc(spray.az_license)}` : " · AZ license # is missing"}</p>
+    <p class="meta">${esc(spray.spray_date)} ${esc(spray.started_time || "")}${spray.ended_time ? `–${esc(spray.ended_time)}` : ""} · ${esc(spray.site_name || siteLabel(blocks.map((name) => ({ name }))))}</p>
+    <p class="meta">${esc(blocks.join(", ") || "No blocks")} · ${esc(spray.total_acres ?? "—")} acres · ${esc(spray.crop || "Wine grapes")}</p>
+    ${lines.map((line) => `<section class="panel"><strong>${esc(line.product_name || line.chemical_name)}</strong>
+      <p class="meta">${esc(line.active_ingredient || "")}</p>
+      <p class="meta">EPA ${esc(line.epa_reg || "—")} · Total applied ${esc(totalApplied(line, spray) || "—")}</p>
+      <p class="meta">${esc(rateBasisLabel(line.rate_basis))}${line.amount ? ` · ${esc(line.amount)} ${esc(line.unit || "")}` : ""}</p>
+      <p class="meta">REI ${line.rei_hours == null ? "—" : `${esc(line.rei_hours)} h`} · PHI ${line.phi_days == null ? "—" : `${esc(line.phi_days)} days`}${line.signal_word ? ` · ${esc(line.signal_word)}` : ""}</p>
+      ${line.ppe ? `<p class="meta">${esc(line.ppe)}</p>` : ""}
+    </section>`).join("")}
+    ${spray.notes ? `<p>${esc(spray.notes)}</p>` : ""}
+    ${spray.rec_number ? `<p class="meta">Rec ${esc(spray.rec_number)}</p>` : ""}
+  `);
+}
+
+function irrigationScreen(state) {
+  const presets = ["1", "2", "4", "6", "8", "12"];
+  return shell(state, `
+    <h2>Irrigation</h2>
+    <p class="note">Tick every block on this set. The hours count on each of those blocks for the season.</p>
+    <form class="form" id="irrigate-form">
+      <input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required />
+      <select name="hours"><option value="">Hours</option>${presets.map((n) => `<option value="${n}">${n} hours</option>`).join("")}<option value="other">Other</option></select>
+      <input name="hours_other" inputmode="decimal" placeholder="Other hours" />
+      <select name="irrigation_type"><option value="water">Water</option><option value="fertigation">Fertigation</option></select>
+      ${blockChoices({ ...state, sprayDraft: null })}
+      <input name="notes" placeholder="Notes" />
+      <button class="big" type="submit">Save irrigation</button>
+    </form>
+  `);
 }

@@ -866,8 +866,11 @@ export function buildReports(input) {
   const mode = input.laborMode || "task";
   const costRows = input.costRows || [];
 
+  const waterLinks = input.waterBlocks || [];
+  const sprayLinks = input.sprayBlocks || [];
+  const productRows = input.sprayProducts || [];
   const waterHours = (id) =>
-    round3(watering.filter((w) => w.block_id === id).reduce((sum, w) => sum + (Number(w.hours) || 0), 0));
+    round3(watering.filter((w) => logTouches(w, id, waterLinks, "watering_id")).reduce((sum, w) => sum + (Number(w.hours) || 0), 0));
   const weedHours = (id) =>
     round3(weeds.filter((w) => w.block_id === id).reduce((sum, w) => sum + (Number(w.hours) || 0), 0));
 
@@ -926,52 +929,76 @@ export function buildReports(input) {
   }
 
   const spRows = [[
-    "Year",
-    "Kind",
+    "Applicator",
+    "AZ Lic #",
     "Date",
-    "Block",
-    "Chemical",
+    "Time",
+    "Site/Ranch",
+    "Blocks",
+    "Total Acres",
+    "Product Name",
+    "Active Ingredient",
+    "EPA Registration #",
+    "Total Applied",
+    "Crop",
+    "REI hours",
+    "Re-entry until",
+    "PHI days",
+    "Application type",
     "Rate",
-    "Volume",
-    "Tank",
+    "Rate basis",
+    "Tank gallons",
+    "Tanks",
     "Notes",
-    "Rows done",
-    "Total rows",
-    "Rows",
     "Rec",
     "Photo",
   ]];
-  const spLines = [`Sprays log · ${year}`, ""];
+  const spLines = [`Arizona application log · ${year}`, ""];
   const allSprays = sprays
     .slice()
-    .sort((a, b) => String(b.spray_date).localeCompare(String(a.spray_date)) || String(a.kind).localeCompare(String(b.kind)));
+    .sort((a, b) => String(b.spray_date).localeCompare(String(a.spray_date)) || String(a.kind || "").localeCompare(String(b.kind || "")));
   for (const s of allSprays) {
-    const bl = blocks.find((x) => x.id === s.block_id);
-    const total = bl?.row_count || 0;
-    const kind = s.kind === "herbicide" ? "Herbicide" : "Foliar";
     const photo = photoLinks[s.id] || (s.photo_path ? "photo on file" : "");
-    spRows.push([
-      year,
-      kind,
-      s.spray_date,
-      blockName(blocks, s.block_id),
-      s.chemical_name,
-      s.rate,
-      s.volume,
-      s.tank,
-      s.notes,
-      sprayCount(s),
-      total,
-      sprayedList(s),
-      s.rec_number || "",
-      photo,
-    ]);
-    spLines.push(`${s.spray_date} · ${kind} · ${blockName(blocks, s.block_id)}`);
-    spLines.push(
-      `  ${s.chemical_name}${s.rate ? ` · Rate ${s.rate}` : ""}${s.volume ? ` · Vol ${s.volume}` : ""}${s.tank ? ` · Tank ${s.tank}` : ""}`,
-    );
+    const covered = blocks.filter((b) => logTouches(s, b.id, sprayLinks, "spray_id"));
+    const blockNames = covered.map((b) => b.name).join("; ") || blockName(blocks, s.block_id);
+    const lines = sprayProductLines(s, productRows);
+    const limits = mixLimits(lines);
+    const until = formatWhen(reentryUntil(s.spray_date, s.started_time, limits.reiHours), "America/Phoenix");
+    const typeLabel = applicationLabel(s);
+    for (const line of lines) {
+      const total = totalApplied(line, s);
+      spRows.push([
+        s.applicator_name || "",
+        licenseCell(s),
+        s.spray_date,
+        [s.started_time, s.ended_time].filter(Boolean).join("–"),
+        s.site_name || siteLabel(covered),
+        blockNames,
+        s.total_acres ?? "",
+        line.product_name || line.chemical_name || "",
+        line.active_ingredient || "",
+        line.epa_reg || "",
+        total,
+        s.crop || "Wine grapes",
+        line.rei_hours ?? "",
+        until,
+        line.phi_days ?? "",
+        typeLabel,
+        line.amount ? `${line.amount} ${line.unit || ""}`.trim() : (s.rate || ""),
+        rateBasisLabel(line.rate_basis),
+        s.tank_gallons ?? s.tank ?? "",
+        s.tank_count ?? "",
+        s.notes || "",
+        s.rec_number || "",
+        photo,
+      ]);
+    }
+    const names = lines.map((line) => line.product_name || line.chemical_name).filter(Boolean).join(", ");
+    spLines.push(`${s.spray_date} · ${typeLabel} · ${blockNames}`);
+    spLines.push(`  ${s.applicator_name || "Applicator not recorded"} · ${licenseCell(s)}`);
+    spLines.push(`  ${names}${limits.reiHours == null ? "" : ` · Re-entry ${limits.reiHours} h${until ? ` until ${until}` : ""}`}`);
     const extra = [s.rec_number ? `Rec ${s.rec_number}` : "", photo ? `Photo ${photo}` : ""].filter(Boolean).join(" · ");
-    spLines.push(`  Rows ${sprayCount(s)}/${total}${s.notes ? ` · ${s.notes}` : ""}${extra ? ` · ${extra}` : ""}`);
+    if (extra || s.notes) spLines.push(`  ${[s.notes, extra].filter(Boolean).join(" · ")}`);
     spLines.push("");
   }
   if (!allSprays.length) spLines.push("No foliar or herbicide passes this season.");
@@ -988,7 +1015,7 @@ export function buildReports(input) {
       blkLines.push(`  ${t.label}: ${done}/${b.row_count}${partial ? ` · ${partial} partial` : ""} · ${formatHours(sumTaskHours(labor, contractors, year, t.id, b.id)) || 0} hrs`);
     }
     blkLines.push(`  Watering: ${waterHours(b.id) || 0} hrs`);
-    for (const w of watering.filter((x) => x.block_id === b.id)) {
+    for (const w of watering.filter((x) => logTouches(x, b.id, waterLinks, "watering_id"))) {
       blkRows.push([year, b.name, "Watering", w.log_date, "Hours", w.hours, w.notes, "", ""]);
       blkLines.push(`    ${w.log_date} · ${w.hours} hrs${w.notes ? ` · ${w.notes}` : ""}`);
     }
@@ -998,24 +1025,25 @@ export function buildReports(input) {
       blkLines.push(`    ${w.log_date} · ${w.hours} hrs${w.notes ? ` · ${w.notes}` : ""}`);
     }
     for (const kind of ["foliar", "herbicide"]) {
-      const list = sprays.filter((s) => s.block_id === b.id && s.kind === kind);
+      const list = sprays.filter((s) => logTouches(s, b.id, sprayLinks, "spray_id") && s.kind === kind);
       const label = kind === "herbicide" ? "Herbicide" : "Foliar";
       blkLines.push(`  ${label}: ${list.length} pass(es)`);
       for (const s of list) {
         const photo = photoLinks[s.id] || (s.photo_path ? "photo on file" : "");
+        const names = sprayProductLines(s, productRows).map((line) => line.product_name || line.chemical_name).filter(Boolean).join(", ");
         blkRows.push([
           year,
           b.name,
           label,
           s.spray_date,
-          s.chemical_name,
+          names,
           `${sprayCount(s)}/${b.row_count}`,
           [s.rate, s.volume, s.notes].filter(Boolean).join(" · "),
           s.rec_number || "",
           photo,
         ]);
         blkLines.push(
-          `    ${s.spray_date} · ${s.chemical_name} · ${sprayCount(s)}/${b.row_count}${s.rec_number ? ` · Rec ${s.rec_number}` : ""}${photo ? ` · ${photo}` : ""}`,
+          `    ${s.spray_date} · ${names} · ${sprayCount(s)}/${b.row_count}${s.rec_number ? ` · Rec ${s.rec_number}` : ""}${photo ? ` · ${photo}` : ""}`,
         );
       }
     }
@@ -1189,4 +1217,230 @@ export function combineDateAndTime(dateStr, timeStr, timeZone) {
 
 export function addHours(iso, hours) {
   return new Date(new Date(iso).getTime() + Number(hours) * 3600000).toISOString();
+}
+
+export function parseReiHours(text) {
+  const raw = String(text || "").trim();
+  if (!raw || /^n\/a\b/i.test(raw) || /not required/i.test(raw)) return null;
+  const hour = raw.match(/(\d+(?:\.\d+)?)\s*hours?/i);
+  const day = raw.match(/(\d+(?:\.\d+)?)\s*days?/i);
+  const hours = hour ? Number(hour[1]) : null;
+  const dayHours = day ? Number(day[1]) * 24 : null;
+  if (hours == null) return dayHours;
+  if (dayHours == null) return hours;
+  return Math.max(hours, dayHours);
+}
+
+export function parsePhiDays(text, applicationType) {
+  const raw = String(text || "").trim();
+  if (!raw || /^n\/a\b/i.test(raw)) return null;
+  const foliar = raw.match(/foliar:\s*(\d+(?:\.\d+)?)\s*days?/i);
+  const soil = raw.match(/soil(?:\/drip)?:\s*(\d+(?:\.\d+)?)\s*days?/i);
+  if (applicationType === "fertigation" && soil) return Number(soil[1]);
+  if (applicationType && applicationType !== "fertigation" && foliar) return Number(foliar[1]);
+  if (foliar || soil) return Math.max(...[foliar, soil].filter(Boolean).map((m) => Number(m[1])));
+  const first = raw.match(/(\d+(?:\.\d+)?)\s*days?/i);
+  if (first) return Number(first[1]);
+  if (/^none\b/i.test(raw) || /day of harvest/i.test(raw) || /up to harvest/i.test(raw)) return 0;
+  return null;
+}
+
+export function ranchOf(block) {
+  const name = String(block?.name || "");
+  if (name.startsWith("HM ")) return "House Mountain";
+  if (name.startsWith("DA ")) return "DA Ranch";
+  return "Other";
+}
+
+export function siteLabel(blocks) {
+  return [...new Set((blocks || []).map(ranchOf))].join(" and ");
+}
+
+export function logTouches(log, blockId, links, idField) {
+  const linked = (links || []).filter((row) => row && !row.deleted_at && row[idField] === log.id).map((row) => row.block_id);
+  if (linked.length) return linked.includes(blockId);
+  return log.block_id === blockId;
+}
+
+export function sprayBlockIds(spray, links) {
+  const linked = (links || []).filter((row) => row && !row.deleted_at && row.spray_id === spray.id).map((row) => row.block_id);
+  if (linked.length) return [...new Set(linked)];
+  return spray.block_id ? [spray.block_id] : [];
+}
+
+export function sprayProductLines(spray, products) {
+  const lines = (products || [])
+    .filter((row) => row && !row.deleted_at && row.spray_id === spray.id)
+    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+  if (lines.length) return lines;
+  if (!spray?.chemical_name && !spray?.product_name) return [];
+  return [{
+    spray_id: spray.id,
+    product_name: spray.chemical_name || spray.product_name || "",
+    chemical_name: spray.chemical_name || "",
+    active_ingredient: spray.active_ingredient || "",
+    epa_reg: spray.epa_reg || "",
+    amount: "",
+    unit: "",
+    rate_basis: "",
+    total_applied: spray.rate || "",
+    rei_hours: spray.rei_hours ?? null,
+    phi_days: spray.phi_days ?? null,
+  }];
+}
+
+export function rateBasisLabel(basis) {
+  if (basis === "per_100_gal") return "per 100 gal tank";
+  if (basis === "per_acre") return "per acre";
+  if (basis === "per_tank") return "per tank";
+  return basis || "";
+}
+
+export function applicationLabel(spray) {
+  const type = spray.application_type || (spray.kind === "herbicide" ? "herbicide" : "canopy");
+  if (type === "fertigation") return "Fertigation";
+  if (type === "herbicide") return "Herbicide";
+  return "Canopy spray";
+}
+
+export function totalApplied(product, spray) {
+  const typed = String(product?.total_applied || "").trim();
+  if (typed) return typed;
+  const amount = Number(product?.amount);
+  if (!Number.isFinite(amount)) return "";
+  const unit = product.unit || "";
+  const acres = Number(spray?.total_acres);
+  const tanks = Number(spray?.tank_count);
+  const gallons = Number(spray?.tank_gallons);
+  let qty = amount;
+  if (product.rate_basis === "per_acre" && Number.isFinite(acres)) qty = amount * acres;
+  else if (product.rate_basis === "per_tank" && Number.isFinite(tanks)) qty = amount * tanks;
+  else if (product.rate_basis === "per_100_gal" && Number.isFinite(gallons) && Number.isFinite(tanks)) qty = amount * gallons * tanks / 100;
+  const rounded = Math.round(qty * 1000) / 1000;
+  return `${rounded} ${unit}`.trim();
+}
+
+export function mixLimits(products) {
+  let reiHours = null;
+  let phiDays = null;
+  let reiName = "";
+  let phiName = "";
+  for (const product of products || []) {
+    const rei = Number(product.rei_hours);
+    const phi = Number(product.phi_days);
+    const name = product.product_name || product.chemical_name || "";
+    if (Number.isFinite(rei) && (reiHours == null || rei > reiHours)) {
+      reiHours = rei;
+      reiName = name;
+    }
+    if (Number.isFinite(phi) && (phiDays == null || phi > phiDays)) {
+      phiDays = phi;
+      phiName = name;
+    }
+  }
+  return { reiHours, phiDays, reiName, phiName };
+}
+
+export function reentryUntil(dateStr, timeStr, reiHours, timeZone = "America/Phoenix") {
+  if (!dateStr || !timeStr || reiHours == null || reiHours === "") return null;
+  const hours = Number(reiHours);
+  if (!Number.isFinite(hours)) return null;
+  return addHours(combineDateAndTime(dateStr, timeStr, timeZone), hours);
+}
+
+export function formatWhen(iso, timeZone = "America/Phoenix") {
+  if (!iso) return "";
+  const p = zonedParts(new Date(iso), timeZone);
+  const hour = p.hour % 12 || 12;
+  const ampm = p.hour < 12 ? "am" : "pm";
+  return `${p.month}/${p.day}/${p.year} ${hour}:${String(p.minute).padStart(2, "0")} ${ampm}`;
+}
+
+export function applyChemical(chemical, applicationType) {
+  if (!chemical) return null;
+  const fromNote = parseReiHours(chemical.rei_note);
+  const rei = chemical.rei_hours == null || chemical.rei_hours === "" ? fromNote : Number(chemical.rei_hours);
+  const phiFromNote = parsePhiDays(chemical.phi_note, applicationType);
+  const phi = phiFromNote == null
+    ? (chemical.phi_days == null || chemical.phi_days === "" ? null : Number(chemical.phi_days))
+    : phiFromNote;
+  return {
+    chemical_id: chemical.id,
+    product_name: chemical.name,
+    active_ingredient: chemical.active_ingredient || "",
+    epa_reg: chemical.epa_reg || "",
+    rei_hours: Number.isFinite(rei) ? rei : null,
+    rei_note: chemical.rei_note || "",
+    phi_days: Number.isFinite(phi) ? phi : null,
+    phi_note: chemical.phi_note || "",
+    signal_word: chemical.signal_word || "",
+    ppe: chemical.ppe || "",
+  };
+}
+
+export function sprayApplicatorSnapshot(applicator) {
+  if (!applicator || applicator.active === false || applicator.deleted_at) {
+    return { applicator_id: null, applicator_name: "", az_license: "" };
+  }
+  return {
+    applicator_id: applicator.id,
+    applicator_name: applicator.name,
+    az_license: applicator.az_license || "",
+  };
+}
+
+export function validateSpray(input) {
+  const errors = [];
+  if (!String(input.applicator_name || "").trim()) errors.push("Choose the applicator.");
+  if (!input.spray_date) errors.push("Date is required.");
+  if (!input.started_time) errors.push("Start time is required.");
+  if (!(input.blockIds || []).length) errors.push("Choose at least one block.");
+  const acres = Number(input.total_acres);
+  if (!Number.isFinite(acres) || acres <= 0) errors.push("Total acres is required.");
+  if (!String(input.crop || "").trim()) errors.push("Crop is required.");
+  if (!Number.isFinite(Number(input.tank_gallons)) || Number(input.tank_gallons) <= 0) errors.push("Tank size is required.");
+  if (!Number.isFinite(Number(input.tank_count)) || Number(input.tank_count) <= 0) errors.push("Number of tanks is required.");
+  const products = input.products || [];
+  if (!products.length) errors.push("Add at least one product.");
+  products.forEach((product, index) => {
+    const n = index + 1;
+    if (!String(product.product_name || "").trim()) errors.push(`Product ${n} needs a name.`);
+    if (!String(product.active_ingredient || "").trim()) errors.push(`Product ${n} needs the active ingredient.`);
+    if (!String(product.epa_reg || "").trim()) errors.push(`Product ${n} needs the EPA registration number.`);
+    if (!String(totalApplied(product, input)).trim()) errors.push(`Product ${n} needs the total applied.`);
+    const rei = Number(product.rei_hours);
+    if (!Number.isFinite(rei) || rei < 0) errors.push(`Product ${n} needs the REI in hours.`);
+  });
+  const warnings = [];
+  if (!String(input.az_license || "").trim()) warnings.push("AZ license # is missing.");
+  return { ok: errors.length === 0, errors, warnings };
+}
+
+export function licenseCell(spray) {
+  const license = String(spray?.az_license || "").trim();
+  return license || "AZ license # is missing";
+}
+
+export function filterSprays(sprays, query = {}, ctx = {}) {
+  const needle = String(query.product || "").trim().toLowerCase();
+  return (sprays || []).filter((spray) => {
+    if (spray.deleted_at) return false;
+    if (query.date && spray.spray_date !== query.date) return false;
+    if (query.blockId && !sprayBlockIds(spray, ctx.links).includes(query.blockId)) return false;
+    if (query.type) {
+      const type = spray.application_type || (spray.kind === "herbicide" ? "herbicide" : "canopy");
+      if (type !== query.type) return false;
+    }
+    if (needle) {
+      const names = sprayProductLines(spray, ctx.products).map((line) => `${line.product_name || ""} ${line.chemical_name || ""}`.toLowerCase());
+      if (!names.some((name) => name.includes(needle))) return false;
+    }
+    return true;
+  });
+}
+
+export function blockWaterHours(logs, links, blockId, year) {
+  return round3((logs || [])
+    .filter((row) => !row.deleted_at && row.season_year === year && logTouches(row, blockId, links, "watering_id"))
+    .reduce((sum, row) => sum + (Number(row.hours) || 0), 0));
 }

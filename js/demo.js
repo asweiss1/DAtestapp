@@ -49,6 +49,13 @@ export function demoCatalog() {
 
 // Branch previews (raw.githack and similar) are not the installed app.
 // Registering the worker there can intercept module loads and blank the page.
+export function demoApplicators() {
+  return [
+    { id: "d5000001-0000-4000-8000-000000000001", name: "Elliot Stephens", az_license: "", license_expires: null, profile_id: null, active: true, sort_order: 1, deleted_at: null },
+    { id: "d5000002-0000-4000-8000-000000000002", name: "Holly Howard", az_license: "", license_expires: null, profile_id: null, active: true, sort_order: 2, deleted_at: null },
+  ].map((row) => ({ ...row }));
+}
+
 export function allowsServiceWorker(hostname) {
   return hostname === "asweiss1.github.io" || hostname === "localhost" || hostname === "127.0.0.1";
 }
