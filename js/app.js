@@ -54,6 +54,9 @@ import {
   sprayApplicatorSnapshot,
   spraySite,
   defaultRateUnit,
+  laborCostFromWages,
+  loadPlan,
+  parseGrapeRate,
   spraySavedNotice,
   validateSpray,
 } from "./logic.js";
@@ -63,7 +66,7 @@ import { BUNDLED_NOTES, NOTE_FIELDS, noteForVariety } from "./notes.js";
 import { BUNDLED_QUOTES, varietyFull } from "./quotes.js";
 import { signedPhotoUrls, syncAll } from "./sync.js";
 import { tourSteps } from "./tour.js";
-import { chemHits, renderApp } from "./ui.js";
+import { chemHits, mixSheetHtml, renderApp } from "./ui.js";
 import { fetchNwsWeather, heatAlert, vineyardPoint } from "./weather.js";
 import { demoChemicals } from "./chemicals.js";
 import { allowsServiceWorker, DEMO_SAM_ID, demoApplicators, demoCatalog, demoCrew, demoPay } from "./demo.js";
@@ -98,6 +101,7 @@ const KEY_BY_TABLE = {
   applicators: "applicators",
   spray_blocks: "sprayBlocks",
   spray_products: "sprayProducts",
+  spray_templates: "sprayTemplates",
   water_blocks: "waterBlocks",
 };
 
@@ -109,7 +113,7 @@ function emptyData() {
     labor: [], rows: [], sprays: [], watering: [], weeds: [], samples: [],
     equipment: [], serviceTypes: [], serviceLogs: [], quotes: [], facts: [], notes: [], contractors: [], contractorCosts: [],
     members: [], profiles: [], invites: [], managerRequests: [], wages: [], bugs: [], seasons: [],
-    applicators: [], sprayBlocks: [], sprayProducts: [], waterBlocks: [],
+    applicators: [], sprayBlocks: [], sprayProducts: [], sprayTemplates: [], waterBlocks: [],
   };
 }
 
@@ -217,7 +221,9 @@ function refreshReports() {
     photoLinks,
     includeCost: state.role === "manager" || state.role === "developer",
     laborMode: state.laborMode || "task",
-    costRows: state.costRows || [],
+    costRows: state.demo
+      ? laborCostFromWages({ year, labor: state.data.labor, wages: state.data.wages })
+      : (state.costRows || []),
     sprayBlocks: state.data.sprayBlocks,
     sprayProducts: state.data.sprayProducts,
     waterBlocks: state.data.waterBlocks,
@@ -1149,6 +1155,11 @@ function onClick(event) {
     const line = state.sprayDraft.products[Number(el.dataset.line)];
     if (line) line.total_override = true;
     paint();
+  } else if (act === "save-template") saveTemplate();
+  else if (act === "loads-auto") {
+    if (state.sprayDraft) state.sprayDraft.tanksOverride = false;
+    readSprayDraft();
+    paint({ force: true });
   } else if (act === "print") {
     window.print();
   } else if (act === "add-product") {
@@ -1166,11 +1177,13 @@ function onClick(event) {
     const chemical = state.data.chemicals.find((row) => row.id === el.dataset.id);
     if (line && chemical) {
       const picked = applyChemical(chemical, state.sprayDraft.application_type);
-      const keepUnit = line.unit && line.unit !== "fl oz" && line.unit !== defaultRateUnit(line.formulation);
+      const parsed = parseGrapeRate(picked.grape_rate, state.sprayDraft.application_type);
       Object.assign(line, picked, {
-        amount: line.amount,
-        unit: keepUnit ? line.unit : defaultRateUnit(picked.formulation),
-        rate_basis: line.rate_basis || "per_acre",
+        amount: parsed.ok ? String(parsed.min) : line.amount,
+        unit: parsed.ok ? parsed.unit : (line.unit || defaultRateUnit(picked.formulation)),
+        rate_basis: parsed.ok ? parsed.basis : (line.rate_basis || "per_acre"),
+        rate_off_label: false,
+        rate_note: "",
         total_applied: line.total_applied,
       });
     }
@@ -1191,6 +1204,13 @@ function onChange(event) {
       state.exportYear = year;
       loadExportCost(year).finally(() => paint());
     }
+  } else if (el.dataset.act === "pick-rate" || el.dataset.act === "spray-type" || el.dataset.act === "loads-edit") {
+    if (el.dataset.act === "loads-edit" && state.sprayDraft) state.sprayDraft.tanksOverride = true;
+    readSprayDraft();
+    if (el.dataset.act === "spray-type") applyLabelRates();
+    paint({ force: true });
+  } else if (el.dataset.act === "use-template") {
+    applyTemplate(el.value);
   } else if (el.dataset.act === "pick-applicator") {
     const person = (state.data.applicators || []).find((row) => row.id === el.value);
     const snap = sprayApplicatorSnapshot(person);
@@ -1206,7 +1226,16 @@ function onChange(event) {
 
 function onInput(event) {
   const el = event.target;
-  if (!(el instanceof HTMLElement) || el.dataset.act !== "chem-find") return;
+  if (!(el instanceof HTMLElement)) return;
+  if (el.form?.id === "spray-record" && ["spray_gpa", "tank_gallons", "acres", "tank_count"].includes(el.name)) {
+    if (el.name !== "tank_count" && state.sprayDraft) state.sprayDraft.tanksOverride = false;
+    if (el.name === "tank_count" && state.sprayDraft) state.sprayDraft.tanksOverride = true;
+    readSprayDraft();
+    const sheet = document.getElementById("mix-sheet");
+    if (sheet && state.sprayDraft) sheet.outerHTML = mixSheetHtml(state.sprayDraft, state.sprayDraft.products || []);
+    return;
+  }
+  if (el.dataset.act !== "chem-find") return;
   state.chemQuery = el.value;
   state.chemLine = el.dataset.line;
   const box = document.getElementById(`chem-hits-${el.dataset.line}`);
@@ -2436,6 +2465,55 @@ function registerSW() {
   });
 }
 
+function applyLabelRates() {
+  const draft = state.sprayDraft;
+  if (!draft) return;
+  draft.products = (draft.products || []).map((product) => {
+    if (product.rate_off_label) return product;
+    const parsed = parseGrapeRate(product.grape_rate, draft.application_type);
+    if (!parsed.ok) return product;
+    return { ...product, amount: String(parsed.min), unit: parsed.unit, rate_basis: parsed.basis };
+  });
+}
+
+function applyTemplate(id) {
+  const template = (state.data.sprayTemplates || []).find((row) => row.id === id && !row.deleted_at);
+  if (!template || !state.sprayDraft) return;
+  let products = [];
+  try { products = JSON.parse(template.products_json || "[]"); } catch { products = []; }
+  state.sprayDraft.application_type = template.application_type || state.sprayDraft.application_type;
+  state.sprayDraft.spray_gpa = template.spray_gpa || state.sprayDraft.spray_gpa;
+  state.sprayDraft.tank_gallons = template.tank_gallons || state.sprayDraft.tank_gallons;
+  state.sprayDraft.crop = template.crop || state.sprayDraft.crop;
+  if (products.length) state.sprayDraft.products = products;
+  state.notice = `Started from ${template.name}. Tick the blocks.`;
+  paint({ force: true });
+}
+
+function saveTemplate() {
+  readSprayDraft();
+  const name = String(document.querySelector('#spray-record [name="template_name"]')?.value || "").trim();
+  if (!name) {
+    state.notice = "Name the template.";
+    paint({ force: true });
+    return;
+  }
+  const draft = state.sprayDraft;
+  save("spray_templates", {
+    id: crypto.randomUUID(),
+    vineyard_id: state.vineyard.id,
+    name: name.slice(0, 120),
+    application_type: draft.application_type || "canopy",
+    spray_gpa: draft.spray_gpa || "",
+    tank_gallons: draft.tank_gallons || "",
+    crop: draft.crop || "Wine grapes",
+    products_json: JSON.stringify(draft.products || []),
+    deleted_at: null,
+  });
+  state.notice = "Template saved on this phone.";
+  paint({ force: true });
+}
+
 function emptySprayDraft() {
   return {
     applicator_id: "",
@@ -2450,6 +2528,8 @@ function emptySprayDraft() {
     application_type: "canopy",
     tank_gallons: "",
     tank_count: "",
+    spray_gpa: "",
+    tanksOverride: false,
     crop: "Wine grapes",
     rec_number: "",
     notes: "",
@@ -2478,25 +2558,38 @@ function readSprayDraft() {
   if (draft.acresOverride) draft.total_acres = String(fd.get("acres") || "");
   else draft.total_acres = chosen.length ? String(sum.acres) : "";
   draft.application_type = String(fd.get("application_type") || "canopy");
+  draft.spray_gpa = String(fd.get("spray_gpa") || "");
   draft.tank_gallons = String(fd.get("tank_gallons") || "");
-  draft.tank_count = String(fd.get("tank_count") || "");
+  const planned = loadPlan({
+    acres: draft.total_acres,
+    gallonsPerAcre: draft.spray_gpa,
+    tankGallons: draft.tank_gallons,
+  });
+  draft.tank_count = draft.tanksOverride ? String(fd.get("tank_count") || "") : (planned.ok ? String(planned.loadCount) : String(fd.get("tank_count") || ""));
   draft.crop = String(fd.get("crop") || "");
   draft.rec_number = String(fd.get("rec_number") || "");
   draft.notes = String(fd.get("notes") || "");
-  draft.products = draft.products.map((product, i) => ({
+  draft.products = draft.products.map((product, i) => {
+    const parsed = parseGrapeRate(product.grape_rate, draft.application_type);
+    const choice = String(fd.get(`rate_${i}`) || "");
+    const off = parsed.ok && choice === "other";
+    return {
     ...product,
     product_name: String(fd.get(`product_name_${i}`) || ""),
     active_ingredient: String(fd.get(`active_${i}`) || ""),
     epa_reg: String(fd.get(`epa_${i}`) || ""),
-    amount: String(fd.get(`rate_${i}`) || ""),
-    unit: String(fd.get(`unit_${i}`) || ""),
-    rate_basis: String(fd.get(`basis_${i}`) || "per_acre"),
+    amount: off ? String(fd.get(`rate_other_${i}`) || "") : choice,
+    unit: parsed.ok ? parsed.unit : String(fd.get(`unit_${i}`) || product.unit || ""),
+    rate_basis: parsed.ok ? parsed.basis : String(fd.get(`basis_${i}`) || product.rate_basis || "per_acre"),
+    rate_off_label: off,
+    rate_note: off ? String(fd.get(`rate_note_${i}`) || "") : "",
     total_applied: product.total_override ? String(fd.get(`total_${i}`) || "") : "",
     rei_hours: fd.get(`rei_${i}`),
     phi_days: fd.get(`phi_${i}`),
     signal_word: String(fd.get(`signal_${i}`) || ""),
     ppe: String(fd.get(`ppe_${i}`) || ""),
-  }));
+    };
+  });
   return draft;
 }
 

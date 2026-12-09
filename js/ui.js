@@ -19,10 +19,16 @@ import {
   earliestHarvest,
   formatWhen,
   intervalCaption,
+  loadAmount,
+  loadPlan,
   logTouches,
   mixLimits,
   mixPlan,
+  parseGrapeRate,
+  rateChoiceLabel,
   rateMath,
+  rateSteps,
+  resistanceWarnings,
   spraySite,
   openCrewJobs,
   openJobFor,
@@ -1010,28 +1016,45 @@ function chosenBlocks(state, ids) {
   return (ids || []).map((id) => (state.data.blocks || []).find((b) => b.id === id)).filter(Boolean);
 }
 
-function mixSheetHtml(draft, products) {
-  const gallons = Number(draft.tank_gallons);
-  const tanks = Number(draft.tank_count);
-  const water = Number.isFinite(gallons) && gallons > 0 && Number.isFinite(tanks) && tanks > 0
-    ? `${gallons} gal × ${tanks} = ${Math.round(gallons * tanks * 10) / 10} gal`
-    : "Need tank size and number of tanks.";
+export function mixSheetHtml(draft, products, extras = {}) {
+  const plan = loadPlan({
+    acres: draft.total_acres,
+    gallonsPerAcre: draft.spray_gpa,
+    tankGallons: draft.tank_gallons,
+    tankCount: draft.tanksOverride ? draft.tank_count : "",
+  });
   const limits = mixLimits(products);
   const until = formatWhen(reentryUntil(draft.spray_date, draft.started_time, limits.reiHours));
   const harvest = earliestHarvest(draft.spray_date, limits.phiDays);
-  const steps = mixPlan(products);
+  const steps = mixPlan(products).filter((step) => step.kind !== "water");
+  const waterLine = plan.ok
+    ? `${plan.totalWater} gal total · ${plan.gallonsPerAcre} gal/acre × ${plan.acres} acres`
+    : "Need acres, spray volume, and tank size.";
+  const loads = plan.ok ? plan.loads.map((load) => {
+    const rows = steps.map((step) => {
+      const amt = loadAmount(step.product, load, plan);
+      const off = step.product.rate_off_label ? " Off-label rate." : "";
+      return `<p class="load-amt">${esc(amt.ok ? amt.text : amt.message)}</p>
+        <p class="meta">${esc(step.product.product_name || step.text)}${off}${step.unverified ? " Formulation not confirmed." : ""}<br>${esc(amt.ok ? `${amt.perAcreText} · ${step.product.amount} ${step.product.unit || ""} ${rateBasisLabel(step.product.rate_basis)}` : "")}</p>`;
+    }).join("");
+    return `<h2>Load ${load.n}${load.partial ? " · partial" : " · full"}</h2>
+      <p class="stat">${esc(load.water)} gal water</p>
+      ${rows}`;
+  }).join("") : `<p class="meta">${esc(plan.message || waterLine)}</p>`;
+  const goods = plan.ok ? steps.map((step) => {
+    const amt = loadAmount(step.product, plan.loads[0], plan);
+    return `<p><strong>${esc(step.product.product_name || step.text)}</strong> · ${esc(amt.ok ? amt.totalText : amt.message)}</p>`;
+  }).join("") : "";
+  const resist = (extras.warnings || []).map((line) => `<p class="banner">${esc(line)}</p>`).join("");
   return `<section class="panel" id="mix-sheet"><h2>Final mix</h2>
     <p>${esc(draft.site_name || "Tick the blocks.")}</p>
-    <p class="meta">${draft.total_acres ? `${esc(draft.total_acres)} acres` : "Need total acres."} · Water ${esc(water)}</p>
+    <p class="meta">${esc(waterLine)}</p>
     <p class="meta">Longest REI ${limits.reiHours == null ? "—" : `${limits.reiHours} h${limits.reiName ? ` (${esc(limits.reiName)})` : ""}`}${until ? `. Do not re-enter until ${esc(until)}.` : ""}</p>
     <p class="meta">Longest PHI ${limits.phiDays == null ? "—" : `${limits.phiDays} days${limits.phiName ? ` (${esc(limits.phiName)})` : ""}`}${harvest ? `. Earliest harvest ${esc(harvest)}.` : ""}</p>
-    <p class="note">The label's own mixing instructions win.</p>
-    ${steps.map((step) => {
-      if (step.kind === "water") return `<p><strong>${step.n}.</strong> ${esc(step.text)}</p>`;
-      const math = rateMath(step.product, draft);
-      const flag = step.unverified ? " Formulation not confirmed." : "";
-      return `<p><strong>${step.n}.</strong> ${esc(step.text)}${flag ? ` <span class="meta">${esc(flag)}</span>` : ""}<br><span class="meta">EPA ${esc(step.product.epa_reg || "—")} · ${esc(step.product.amount ? `${step.product.amount} ${step.product.unit || ""} ${rateBasisLabel(step.product.rate_basis)}` : "Need a rate")}<br>Per tank ${esc(math.ok ? math.perTankText : math.message)} · Total ${esc(math.ok ? math.totalText : math.message)} · REI ${esc(intervalCaption(step.product, "rei"))} · PHI ${esc(intervalCaption(step.product, "phi"))}</span></p>`;
-    }).join("")}
+    ${resist}
+    <p class="note">The label's own mixing instructions win. Fill the tank part way, add products in this order, then top off with the water for that load.</p>
+    ${loads}
+    ${goods ? `<h2>Bill of goods</h2>${goods}` : ""}
     <button class="ghost" type="button" data-act="print">Print mix</button>
   </section>`;
 }
@@ -1097,6 +1120,7 @@ function sprayForm(state) {
     <h2>Log a spray</h2>
     <p class="note">Required for the Arizona application log: applicator, AZ license, date, time, ranch and blocks, total acres, each product with its active ingredient, EPA number and total applied, the crop, and the REI.</p>
     ${limits.reiHours == null ? "" : `<p class="banner">Longest REI is ${limits.reiHours} hours${limits.reiName ? ` (${esc(limits.reiName)})` : ""}.${until ? ` Do not re-enter until ${esc(until)}.` : ""}${limits.phiDays == null ? "" : ` Longest PHI is ${limits.phiDays} days${limits.phiName ? ` (${esc(limits.phiName)})` : ""}.`}</p>`}
+    ${(state.data.sprayTemplates || []).filter((row) => !row.deleted_at).length ? `<label>Start from template <select name="template_id" data-act="use-template"><option value="">New mix</option>${(state.data.sprayTemplates || []).filter((row) => !row.deleted_at).map((row) => `<option value="${row.id}">${esc(row.name)}</option>`).join("")}</select></label>` : `<p class="meta">Save a mix as a template after you build one you will use again.</p>`}
     <form class="form" id="spray-record" novalidate>
       <select name="applicator_id" data-act="pick-applicator" class="${mark(state, "applicator_id")}">
         <option value="">Applicator</option>
@@ -1111,17 +1135,20 @@ function sprayForm(state) {
       <input id="spray-acres" name="acres" inputmode="decimal" placeholder="Total acres" class="${mark(state, "acres")}" value="${esc(draft.total_acres || "")}" ${draft.acresOverride && (state.role === "manager" || state.role === "developer") ? "" : "readonly"} />
       ${(draft.missingAcres || []).length ? `<p class="meta" id="acres-note">${esc(draft.missingAcres.join(", "))}: no acreage.</p>` : `<p class="meta" id="acres-note"></p>`}
       ${state.role === "manager" || state.role === "developer" ? `<button class="ghost" type="button" data-act="edit-acres">${draft.acresOverride ? "Using your acres" : "Edit acres"}</button>` : ""}
-      <select name="application_type">
+      <select name="application_type" data-act="spray-type">
         ${[["canopy", "Canopy spray"], ["fertigation", "Fertigation"], ["herbicide", "Herbicide"]].map(([id, label]) => `<option value="${id}" ${(draft.application_type || "canopy") === id ? "selected" : ""}>${label}</option>`).join("")}
       </select>
-      <div class="pair"><input name="tank_gallons" inputmode="decimal" placeholder="Tank size (gal)" class="${mark(state, "tank_gallons")}" value="${esc(draft.tank_gallons || "")}" /><input name="tank_count" inputmode="decimal" placeholder="Number of tanks" class="${mark(state, "tank_count")}" value="${esc(draft.tank_count || "")}" /></div>
+      <div class="pair"><input name="spray_gpa" inputmode="decimal" placeholder="Spray volume (gal/acre)" class="${mark(state, "spray_gpa")}" value="${esc(draft.spray_gpa || "")}" /><input name="tank_gallons" inputmode="decimal" placeholder="Tank size (gal)" class="${mark(state, "tank_gallons")}" value="${esc(draft.tank_gallons || "")}" /></div>
+      ${loadSummary(draft)}
       <input name="crop" placeholder="Crop" class="${mark(state, "crop")}" value="${esc(draft.crop || "Wine grapes")}" />
       ${draft.products.map((product, i) => productLine(state, product, i)).join("")}
       <button class="ghost" type="button" data-act="add-product">Add another product</button>
       <input name="rec_number" placeholder="Rec # (optional)" value="${esc(draft.rec_number || "")}" />
       <input name="notes" placeholder="Notes (optional)" value="${esc(draft.notes || "")}" />
       <input name="photo" type="file" accept="image/*" />
-      ${mixSheetHtml(draft, draft.products || [])}
+      ${mixSheetHtml(draft, draft.products || [], { warnings: resistanceWarnings(draft.products, draft.blockIds, state.data.sprays, state.data.sprayBlocks, state.data.sprayProducts, state.data.chemicals) })}
+      <input name="template_name" placeholder="Template name (optional)" />
+      <button class="ghost" type="button" data-act="save-template">Save as template</button>
       ${sprayErrorBox(state)}
       <button class="big" type="submit">Save spray</button>
     </form>
@@ -1138,22 +1165,65 @@ function sprayErrorBox(state) {
   return `<div id="spray-save-errors" class="banner spray-errors" role="alert"><strong>Still needed</strong><ul>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>`;
 }
 
+function loadSummary(draft) {
+  const plan = loadPlan({
+    acres: draft.total_acres,
+    gallonsPerAcre: draft.spray_gpa,
+    tankGallons: draft.tank_gallons,
+    tankCount: draft.tanksOverride ? draft.tank_count : "",
+  });
+  if (!plan.ok) return `<p class="meta">${esc(plan.message)}</p>`;
+  const full = plan.loads.filter((load) => !load.partial);
+  const partial = plan.loads.find((load) => load.partial);
+  const text = partial && full.length
+    ? `${full.length} full load${full.length === 1 ? "" : "s"} of ${full[0].water} gal, then 1 partial load of ${partial.water} gal`
+    : partial
+      ? `1 partial load of ${partial.water} gal`
+      : `${plan.loadCount} full load${plan.loadCount === 1 ? "" : "s"} of ${plan.loads[0].water} gal`;
+  return `<p class="meta" id="load-summary">${esc(text)}. ${esc(plan.totalWater)} gal of water for the job.</p>
+    <input name="tank_count" inputmode="decimal" placeholder="Number of loads" value="${esc(draft.tanksOverride ? draft.tank_count : plan.loadCount)}" />
+    ${draft.tanksOverride ? `<button class="ghost" type="button" data-act="loads-auto">Use calculated loads</button>` : `<p class="meta">Loads are calculated. Change the number only if you want to split the water differently.</p>`}`;
+}
+
+function rateFields(state, product, i) {
+  const parsed = parseGrapeRate(product.grape_rate, state.sprayDraft?.application_type);
+  const math = rateMath(product, state.sprayDraft || {});
+  const mathLine = `<p class="meta" id="math-${i}">${esc(math.ok ? math.line : math.message)}</p>`;
+  if (!parsed.ok) {
+    const units = ["fl oz", "oz", "lb", "pt", "qt", "gal", "%"];
+    const bases = [["per_acre", "per acre"], ["per_100_gal", "per 100 gal tank"], ["per_tank", "per tank"]];
+    const unitValue = product.unit || defaultRateUnit(product.formulation);
+    return `<p class="meta">Label rate not on file.</p>
+      <input name="rate_${i}" class="${mark(state, `rate_${i}`)}" inputmode="decimal" placeholder="Rate" value="${esc(product.amount || "")}" />
+      <select name="unit_${i}">${units.map((unit) => `<option ${unitValue === unit ? "selected" : ""}>${esc(unit)}</option>`).join("")}</select>
+      <select name="basis_${i}">${bases.map(([id, label]) => `<option value="${id}" ${(product.rate_basis || "per_acre") === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+      ${mathLine}`;
+  }
+  const steps = rateSteps(parsed.min, parsed.max);
+  const selected = product.rate_off_label ? "other" : String(product.amount || parsed.min);
+  return `<select name="rate_${i}" data-act="pick-rate" data-line="${i}" class="${mark(state, `rate_${i}`)}">
+      ${steps.map((value) => `<option value="${value}" ${selected === String(value) ? "selected" : ""}>${esc(rateChoiceLabel(value, parsed))}</option>`).join("")}
+      <option value="other" ${selected === "other" ? "selected" : ""}>Other rate</option>
+    </select>
+    <p class="meta">Unit and basis come from the label.</p>
+    <input type="hidden" name="unit_${i}" value="${esc(parsed.unit)}" />
+    <input type="hidden" name="basis_${i}" value="${esc(parsed.basis)}" />
+    ${selected === "other" ? `<input name="rate_other_${i}" inputmode="decimal" placeholder="Off-label rate" value="${esc(product.amount || "")}" />
+      <input name="rate_note_${i}" class="${mark(state, `rate_note_${i}`)}" placeholder="Why this rate is off the label" value="${esc(product.rate_note || "")}" />
+      <p class="banner">Off-label rate. The note is required, and the saved record says so.</p>` : ""}
+    ${mathLine}`;
+}
+
 function productLine(state, product, i) {
-  const units = ["fl oz", "oz", "lb", "pt", "qt", "gal", "%"];
-  const bases = [["per_acre", "per acre"], ["per_100_gal", "per 100 gal tank"], ["per_tank", "per tank"]];
   const query = state.chemQuery && String(state.chemLine) === String(i) ? state.chemQuery : "";
-  const unitValue = product.unit || defaultRateUnit(product.formulation);
   return `<section class="panel"><h2>Product ${i + 1}</h2>
     <input data-act="chem-find" data-line="${i}" placeholder="Type to find a product" value="${esc(query)}" />
     <div id="chem-hits-${i}">${query ? chemHits(state, i, query) : ""}</div>
     <input name="product_name_${i}" class="${mark(state, `product_name_${i}`)}" placeholder="Product name" value="${esc(product.product_name || "")}" />
     <input name="active_${i}" class="${mark(state, `active_${i}`)}" placeholder="Active ingredient" value="${esc(product.active_ingredient || "")}" />
     <input name="epa_${i}" class="${mark(state, `epa_${i}`)}" placeholder="EPA registration #" value="${esc(product.epa_reg || "")}" />
-    <input name="rate_${i}" class="${mark(state, `rate_${i}`)}" inputmode="decimal" placeholder="Rate, e.g. 32" value="${esc(product.amount || "")}" />
     ${product.grape_rate ? `<p class="meta">Label rate: ${esc(product.grape_rate)}</p>` : ""}
-    <select name="unit_${i}">${units.map((unit) => `<option ${unitValue === unit ? "selected" : ""}>${esc(unit)}</option>`).join("")}</select>
-    <select name="basis_${i}">${bases.map(([id, label]) => `<option value="${id}" ${(product.rate_basis || "per_acre") === id ? "selected" : ""}>${label}</option>`).join("")}</select>
-    <p class="meta" id="math-${i}">${esc((rateMath(product, state.sprayDraft || {})).ok ? rateMath(product, state.sprayDraft || {}).line : rateMath(product, state.sprayDraft || {}).message)}</p>
+    ${rateFields(state, product, i)}
     <p class="meta">Total applied ${esc(product.total_override ? (product.total_applied || "") : ((rateMath(product, state.sprayDraft || {})).totalText || "—"))}</p>
     ${product.total_override ? `<input name="total_${i}" placeholder="Total applied" value="${esc(product.total_applied || "")}" />` : `<button class="ghost" type="button" data-act="edit-total" data-line="${i}">Edit total</button>`}
     <div class="pair">
@@ -1188,6 +1258,7 @@ function sprayDetail(state, spray) {
     <h2>${esc(applicationLabel(spray))}</h2>
     ${limits.reiHours == null ? "" : `<p class="banner">Longest REI is ${limits.reiHours} hours${limits.reiName ? ` (${esc(limits.reiName)})` : ""}.${until ? ` Do not re-enter until ${esc(until)}.` : ""}${limits.phiDays == null ? "" : ` Longest PHI is ${limits.phiDays} days.`}</p>`}
     ${String(spray.az_license || "").trim() ? "" : `<p class="banner">AZ license # is missing. A manager can add it under Applicators, and this record will keep that number.</p>`}
+    ${lines.some((line) => line.rate_off_label) ? `<p class="banner">Off-label rate. ${esc(lines.filter((line) => line.rate_off_label).map((line) => `${line.product_name || "Product"}: ${line.rate_note || "no note"}`).join("; "))}</p>` : ""}
     <p class="meta">${esc(spray.applicator_name || "Applicator not recorded")}${String(spray.az_license || "").trim() ? ` · Lic ${esc(spray.az_license)}` : " · AZ license # is missing"}</p>
     <p class="meta">${esc(spray.spray_date)} ${esc(spray.started_time || "")}${spray.ended_time ? `–${esc(spray.ended_time)}` : ""} · ${esc(spray.site_name || siteLabel(blocks.map((name) => ({ name }))))}</p>
     <p class="meta">${esc(blocks.join(", ") || "No blocks")} · ${esc(spray.total_acres ?? "—")} acres · ${esc(spray.crop || "Wine grapes")}</p>
@@ -1196,6 +1267,8 @@ function sprayDetail(state, spray) {
       total_acres: spray.total_acres,
       tank_gallons: spray.tank_gallons,
       tank_count: spray.tank_count,
+      spray_gpa: spray.spray_gpa,
+      tanksOverride: spray.tanks_override,
       spray_date: spray.spray_date,
       started_time: spray.started_time,
     }, lines)}

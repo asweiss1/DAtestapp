@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { allowsServiceWorker, demoCatalog, demoCrew, demoPay } from "../js/demo.js";
+import { laborCostFromWages } from "../js/logic.js";
 import { renderApp } from "../js/ui.js";
 
 // Copied from public.blocks / public.tasks / public.areas on project
@@ -191,11 +192,31 @@ test("the task crew list has Elliot, Holly, Nick Pecor, and Aaron, with demo pay
   assert.match(crew, /\$ ••••/);
   assert.match(crew, /Show pay/);
   assert.match(crew, /Demo pay, not a real wage/);
-  assert.doesNotMatch(crew, /\$22\.00/);
+  assert.doesNotMatch(crew, /\$18\.00/);
   const open = renderApp({ ...screen("manager", "crew", { payShown: true }), userId: "u1", data });
-  assert.match(open, /\$22\.00/);
+  assert.match(open, /\$18\.00/);
   const employee = renderApp({ ...screen("employee", "crew"), userId: "u1", data });
-  assert.doesNotMatch(employee, /\$22|Show pay|Current wage|\$ ••••/);
+  assert.doesNotMatch(employee, /\$18|Show pay|Current wage|\$ ••••/);
+});
+
+test("demo crew pay is $18 an hour and labor cost uses it", () => {
+  const pay = demoPay();
+  assert.equal(pay.length, 5);
+  for (const row of pay) assert.equal(row.hourly_rate, 18);
+  const elliot = "d6000001-0000-4000-8000-000000000001";
+  const rows = laborCostFromWages({
+    year: 2026,
+    labor: [{ season_year: 2026, entry_kind: "task", task_id: "t1", user_id: elliot, work_date: "2026-11-20", hours: 2.5 }],
+    wages: pay,
+  });
+  assert.equal(rows[0].group_kind, "task");
+  assert.equal(rows[0].cost, 45);
+  const hidden = renderApp(screen("manager", "crew"));
+  assert.match(hidden, /\$ ••••/);
+  assert.doesNotMatch(hidden, /\$18\.00/);
+  const employee = renderApp(screen("employee", "export"));
+  assert.match(employee, /hours, not wages or cost/);
+  assert.doesNotMatch(employee, /\$18\.00/);
 });
 
 test("demo loads the catalog in memory and skips the service worker off GitHub Pages", () => {

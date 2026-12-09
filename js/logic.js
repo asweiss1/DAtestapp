@@ -985,7 +985,7 @@ export function buildReports(input) {
         rateBasisLabel(line.rate_basis),
         s.tank_gallons ?? s.tank ?? "",
         s.tank_count ?? "",
-        s.notes || "",
+        [s.notes, line.rate_off_label ? `Off-label rate${line.rate_note ? `: ${line.rate_note}` : ""}` : ""].filter(Boolean).join(" · "),
         s.rec_number || "",
         photo,
       ]);
@@ -998,7 +998,8 @@ export function buildReports(input) {
       if (step.kind === "water") spLines.push(`  ${step.n}. ${step.text}`);
       else {
         const math = rateMath(step.product, s);
-        spLines.push(`  ${step.n}. ${step.text}${step.unverified ? " (formulation not confirmed)" : ""} · per tank ${math.ok ? math.perTankText : math.message} · total ${math.ok ? math.totalText : math.message}`);
+        const off = step.product.rate_off_label ? ` · Off-label rate${step.product.rate_note ? `: ${step.product.rate_note}` : ""}` : "";
+        spLines.push(`  ${step.n}. ${step.text}${step.unverified ? " (formulation not confirmed)" : ""} · per tank ${math.ok ? math.perTankText : math.message} · total ${math.ok ? math.totalText : math.message}${off}`);
       }
     }
     const extra = [s.rec_number ? `Rec ${s.rec_number}` : "", photo ? `Photo ${photo}` : ""].filter(Boolean).join(" · ");
@@ -1105,6 +1106,44 @@ export function buildReports(input) {
 
 function costFor(costRows, kind, id) {
   return (costRows || []).find((r) => r.group_kind === kind && r.group_id === id) || null;
+}
+
+export function wageOnDate(wages, userId, date) {
+  const day = String(date || "").slice(0, 10);
+  const hit = (wages || [])
+    .filter((row) => row && row.user_id === userId && String(row.effective_from).slice(0, 10) <= day)
+    .sort((a, b) => String(b.effective_from).localeCompare(String(a.effective_from)))[0];
+  const rate = Number(hit?.hourly_rate);
+  return Number.isFinite(rate) ? rate : 0;
+}
+
+export function laborCostFromWages({ year, labor, wages }) {
+  const tasks = new Map();
+  const passes = new Map();
+  for (const row of labor || []) {
+    if (!row || row.deleted_at || row.season_year !== year) continue;
+    const hours = Number(row.hours) || 0;
+    const cost = hours * wageOnDate(wages, row.user_id, row.work_date);
+    if ((row.entry_kind === "task" || row.entry_kind === "pass_slice") && row.task_id) {
+      const cur = tasks.get(row.task_id) || { hours: 0, cost: 0 };
+      cur.hours += hours;
+      cur.cost += cost;
+      tasks.set(row.task_id, cur);
+    }
+    if (row.entry_kind === "pass_total" && row.pass_id) {
+      const cur = passes.get(row.pass_id) || { hours: 0, cost: 0 };
+      cur.hours += hours;
+      cur.cost += cost;
+      passes.set(row.pass_id, cur);
+    }
+  }
+  const pack = (kind, map) => [...map].map(([id, val]) => ({
+    group_kind: kind,
+    group_id: id,
+    hours: Math.round(val.hours * 1000) / 1000,
+    cost: Math.round(val.cost * 100) / 100,
+  }));
+  return [...pack("task", tasks), ...pack("pass", passes)];
 }
 
 export function buildLaborReport({ year, tasks, passes, labor, contractors, includeCost, mode, costRows }) {
@@ -1373,6 +1412,29 @@ export function rateMath(product, spray) {
   const tanks = Number(spray?.tank_count);
   const gallons = Number(spray?.tank_gallons);
   const missing = [];
+  if (spray?.spray_gpa) {
+    const plan = loadPlan({
+      acres: spray.total_acres,
+      gallonsPerAcre: spray.spray_gpa,
+      tankGallons: spray.tank_gallons,
+      tankCount: spray.tanksOverride ? spray.tank_count : "",
+    });
+    if (!plan.ok) return { ok: false, missing: ["spray volume"], message: plan.message };
+    const sample = plan.loads.find((load) => !load.partial) || plan.loads[0];
+    const amt = loadAmount(product, sample, plan);
+    if (!amt.ok) return { ok: false, missing: ["a rate"], message: amt.message };
+    return {
+      ok: true,
+      missing: [],
+      message: "",
+      totalQty: amt.total,
+      perTankQty: amt.qty,
+      totalText: amt.totalText,
+      perTankText: amt.text,
+      perAcreText: amt.perAcreText,
+      line: `${amt.perAcreText} · ${amt.text} this load · ${amt.totalText} for the job`,
+    };
+  }
   if (!rateText || !Number.isFinite(rate)) missing.push("a rate");
   if (basis === "per_acre" && !(Number.isFinite(acres) && acres > 0)) missing.push("total acres");
   if (basis === "per_100_gal") {
@@ -1535,6 +1597,7 @@ export function applyChemical(chemical, applicationType) {
     formulation: chemical.formulation || "",
     formulation_unverified: Boolean(chemical.formulation_unverified),
     grape_rate: chemical.grape_rate || "",
+    resistance_group: chemical.resistance_group || "",
     application_type: applicationType || "",
   };
 }
@@ -1548,6 +1611,219 @@ export function sprayApplicatorSnapshot(applicator) {
     applicator_name: applicator.name,
     az_license: applicator.az_license || "",
   };
+}
+
+function rateNumber(token) {
+  const text = String(token || "").trim();
+  const frac = text.match(/^(\d+)\s*\/\s*(\d+)$/);
+  if (frac) return Number(frac[1]) / Number(frac[2]);
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+
+function rateUnit(raw) {
+  const u = String(raw || "").toLowerCase().replace(/\s+/g, "");
+  if (u === "floz") return "fl oz";
+  if (u === "oz") return "oz";
+  if (u === "lb" || u === "lbs") return "lb";
+  if (u === "pt" || u === "pts") return "pt";
+  if (u === "qt" || u === "qts") return "qt";
+  if (u === "gal" || u === "gals") return "gal";
+  if (u === "%") return "%";
+  return "";
+}
+
+function rateBasisFrom(tail) {
+  const text = String(tail || "").toLowerCase();
+  if (/v\/v|100\s*gal/.test(text)) return "per_100_gal";
+  if (/\/\s*a\b|per\s+acre|\/acre/.test(text)) return "per_acre";
+  return "";
+}
+
+function grapeRateResult(min, max, unit, basis) {
+  const lo = Math.round(Math.min(min, max) * 1000) / 1000;
+  const hi = Math.round(Math.max(min, max) * 1000) / 1000;
+  if (!unit || !basis || !Number.isFinite(lo) || !Number.isFinite(hi)) return { ok: false };
+  return { ok: true, min: lo, max: hi, unit, basis };
+}
+
+export function parseGrapeRate(text, applicationType) {
+  const raw = String(text || "").replace(/\s+/g, " ").trim();
+  if (!raw || /^(n\/a|see label|not looked up)\b/i.test(raw)) return { ok: false };
+  if (/^not confirmed\b/i.test(raw) || /not a label rate/i.test(raw) || /not on the product label/i.test(raw)) return { ok: false };
+  let slice = raw;
+  const soil = raw.match(/(?:^|[.;,:]\s*)soil(?:\/drip)?[:\s]+(\d[^;]*)/i);
+  const foliar = raw.match(/(?:^|[.;,:]\s*)foliar[:\s]+(\d[^;]*)/i);
+  const season = raw.match(/vines in season:\s*([^;]+)/i);
+  const application = raw.match(/(\d+(?:\.\d+)?\s*(?:fl\s*oz|oz|lb|pt|qt|gal)\/A)\s*per application/i);
+  if (applicationType === "fertigation" && soil) slice = soil[1];
+  else if (application) slice = application[1];
+  else if (season) slice = season[1];
+  else if (foliar) slice = foliar[1];
+  const sq = slice.match(/(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)\s*(lb|oz)\s*per\s*([\d,]+)\s*sq/i);
+  if (sq) {
+    const factor = 43560 / Number(sq[4].replace(/,/g, ""));
+    return grapeRateResult(Number(sq[1]) * factor, Number(sq[2]) * factor, rateUnit(sq[3]), "per_acre");
+  }
+  const unit = "fl\\s*oz|oz|lbs?|pts?|qts?|gals?|%";
+  const tail = "v\\/v|per\\s+100\\s*gal|\\/\\s*100\\s*gal|\\/\\s*A|per\\s+acre";
+  const range = slice.match(new RegExp(`(\\d+\\s*\\/\\s*\\d+|\\d+(?:\\.\\d+)?)\\s*(?:-|to)\\s*(\\d+\\s*\\/\\s*\\d+|\\d+(?:\\.\\d+)?)\\s*(${unit})\\s*(${tail})`, "i"));
+  if (range) {
+    const basis = rateBasisFrom(range[4]) || (rateUnit(range[3]) === "%" ? "per_100_gal" : "per_acre");
+    return grapeRateResult(rateNumber(range[1]), rateNumber(range[2]), rateUnit(range[3]), basis);
+  }
+  const percents = [...slice.matchAll(/(\d+(?:\.\d+)?)\s*%\s*v\/v/gi)].map((m) => Number(m[1])).filter(Number.isFinite);
+  if (percents.length > 1) return grapeRateResult(Math.min(...percents), Math.max(...percents), "%", "per_100_gal");
+  const single = slice.match(new RegExp(`(\\d+\\s*\\/\\s*\\d+|\\d+(?:\\.\\d+)?)\\s*(${unit})\\s*(${tail})`, "i"));
+  if (single) {
+    const basis = rateBasisFrom(single[3]) || (rateUnit(single[2]) === "%" ? "per_100_gal" : "");
+    if (basis) return grapeRateResult(rateNumber(single[1]), rateNumber(single[1]), rateUnit(single[2]), basis);
+  }
+  const dilution = slice.match(/1\s*:\s*(\d+)\s*(?:to|-)\s*1\s*:\s*(\d+)/i);
+  if (dilution) return grapeRateResult(100 / Number(dilution[1]), 100 / Number(dilution[2]), "%", "per_100_gal");
+  return { ok: false };
+}
+
+export function rateSteps(min, max) {
+  const lo = Math.min(min, max);
+  const hi = Math.max(min, max);
+  const round = (n) => Math.round(n * 1000) / 1000;
+  if (Math.abs(hi - lo) < 1e-9) return [round(lo)];
+  const span = hi - lo;
+  if (Number.isInteger(lo) && Number.isInteger(hi) && span <= 8) {
+    const steps = [];
+    for (let n = lo; n <= hi; n += 1) steps.push(n);
+    return steps;
+  }
+  const intervals = span <= 2 ? 2 : 4;
+  const steps = [round(lo)];
+  for (let i = 1; i < intervals; i += 1) {
+    const raw = lo + (span * i) / intervals;
+    const mid = span >= 2 ? Math.round(raw * 10) / 10 : Math.round(raw * 100) / 100;
+    if (mid > lo && mid < hi) steps.push(round(mid));
+  }
+  steps.push(round(hi));
+  return [...new Set(steps)];
+}
+
+export function rateChoiceLabel(value, parsed) {
+  const mark = value === parsed.min && value === parsed.max ? "label rate" : value === parsed.min ? "label min" : value === parsed.max ? "label max" : "";
+  const where = parsed.basis === "per_100_gal" ? "/100 gal" : "/A";
+  return `${value} ${parsed.unit}${where}${mark ? ` (${mark})` : ""}`;
+}
+
+export function loadPlan({ acres, gallonsPerAcre, tankGallons, tankCount }) {
+  const area = Number(acres);
+  const gpa = Number(gallonsPerAcre);
+  const tank = Number(tankGallons);
+  if (!(area > 0) || !(gpa > 0) || !(tank > 0)) return { ok: false, message: "Need acres, spray volume, and tank size." };
+  const totalWater = Math.round(area * gpa * 1000) / 1000;
+  const full = Math.floor((totalWater + 1e-6) / tank);
+  let remainder = Math.round((totalWater - full * tank) * 1000) / 1000;
+  if (remainder < 0.05) remainder = 0;
+  const loads = [];
+  if (full === 0) loads.push({ n: 1, water: totalWater, partial: true });
+  else {
+    for (let n = 1; n <= full; n += 1) loads.push({ n, water: tank, partial: false });
+    if (remainder > 0) loads.push({ n: full + 1, water: remainder, partial: true });
+  }
+  const calculatedCount = loads.length;
+  const asked = Number(tankCount);
+  const usingOverride = Number.isFinite(asked) && asked > 0 && Math.abs(asked - calculatedCount) > 0.01;
+  if (usingOverride) {
+    const count = Math.max(1, Math.round(asked));
+    const each = Math.round((totalWater / count) * 1000) / 1000;
+    return {
+      ok: true,
+      totalWater,
+      acres: area,
+      gallonsPerAcre: gpa,
+      tankGallons: tank,
+      loads: Array.from({ length: count }, (_, i) => ({ n: i + 1, water: each, partial: false })),
+      loadCount: count,
+      calculatedCount,
+      usingOverride: true,
+    };
+  }
+  return {
+    ok: true,
+    totalWater,
+    acres: area,
+    gallonsPerAcre: gpa,
+    tankGallons: tank,
+    loads,
+    loadCount: calculatedCount,
+    calculatedCount,
+    usingOverride: false,
+  };
+}
+
+export function loadAmount(product, load, plan) {
+  const rate = Number(String(product?.amount ?? "").trim());
+  if (!plan?.ok) return { ok: false, message: plan?.message || "Need acres, spray volume, and tank size." };
+  if (!Number.isFinite(rate)) return { ok: false, message: "Need a rate." };
+  const basis = product.rate_basis || "per_acre";
+  const unit = product.unit || "";
+  let qty = 0;
+  let perAcre = null;
+  let total = 0;
+  if (basis === "per_100_gal") {
+    qty = rate * load.water / 100;
+    perAcre = rate * plan.gallonsPerAcre / 100;
+    total = rate * plan.totalWater / 100;
+  } else if (basis === "per_tank") {
+    qty = rate;
+    total = rate * plan.loadCount;
+    perAcre = plan.acres > 0 ? total / plan.acres : null;
+  } else {
+    qty = rate * (load.water / plan.gallonsPerAcre);
+    perAcre = rate;
+    total = rate * plan.acres;
+  }
+  return {
+    ok: true,
+    qty,
+    perAcre,
+    total,
+    text: withLargerUnit(qty, unit),
+    perAcreText: perAcre == null ? "" : `${Math.round(perAcre * 1000) / 1000} ${unit}/acre`,
+    totalText: withLargerUnit(total, unit),
+  };
+}
+
+export function resistanceCodes(text) {
+  const src = String(text || "");
+  const found = new Set();
+  const chunks = src.match(/\b(?:FRAC|IRAC)\s+(?:P\s*)?\d+[A-Z]?(?:\s*\+\s*(?:P\s*)?\d+[A-Z]?)*/gi) || [];
+  for (const chunk of chunks) {
+    const kind = chunk.match(/FRAC|IRAC/i)[0].toUpperCase();
+    const nums = chunk.match(/(?:P\s*)?\d+[A-Z]?/gi) || [];
+    for (const num of nums) found.add(`${kind} ${num.toUpperCase().replace(/\s+/g, "")}`);
+  }
+  return [...found];
+}
+
+export function resistanceWarnings(products, blockIds, sprays, links, sprayProducts, chemicals) {
+  const recent = (sprays || [])
+    .filter((spray) => !spray.deleted_at && (blockIds || []).some((id) => logTouches(spray, id, links, "spray_id")))
+    .sort((a, b) => String(b.spray_date).localeCompare(String(a.spray_date)) || String(b.id || "").localeCompare(String(a.id || "")))
+    .slice(0, 2);
+  const past = new Map();
+  for (const spray of recent) {
+    for (const line of sprayProductLines(spray, sprayProducts)) {
+      const chem = (chemicals || []).find((row) => row.id && row.id === line.chemical_id);
+      const group = line.resistance_group || chem?.resistance_group || "";
+      for (const code of resistanceCodes(group)) past.set(code, line.product_name || chem?.name || "a recent spray");
+    }
+  }
+  const warnings = [];
+  for (const product of products || []) {
+    const name = product.product_name || product.chemical_name || "This product";
+    for (const code of resistanceCodes(product.resistance_group)) {
+      if (past.has(code)) warnings.push(`${name} is ${code}, also in ${past.get(code)} on one of the last two sprays for these blocks.`);
+    }
+  }
+  return warnings;
 }
 
 export function defaultRateUnit(formulation) {
@@ -1576,8 +1852,13 @@ export function validateSpray(input) {
   const acres = Number(input.total_acres);
   if (!Number.isFinite(acres) || acres < 0) miss("acres", "Total acres");
   if (!String(input.crop || "").trim()) miss("crop", "Crop");
+  if (!(Number(input.spray_gpa) > 0)) miss("spray_gpa", "Spray volume");
   if (!Number.isFinite(Number(input.tank_gallons)) || Number(input.tank_gallons) <= 0) miss("tank_gallons", "Tank size");
-  if (!Number.isFinite(Number(input.tank_count)) || Number(input.tank_count) <= 0) miss("tank_count", "Number of tanks");
+  if (!(Number(input.total_acres) > 0)) {
+    if (!Number.isFinite(Number(input.tank_count)) || Number(input.tank_count) <= 0) miss("tank_count", "Number of loads");
+  } else if (!loadPlan({ acres: input.total_acres, gallonsPerAcre: input.spray_gpa, tankGallons: input.tank_gallons }).ok) {
+    miss("spray_gpa", "Spray volume");
+  }
   const products = input.products || [];
   if (!products.length) miss("product_name_0", "Product");
   products.forEach((product, index) => {
@@ -1592,13 +1873,18 @@ export function validateSpray(input) {
       if (math.missing.includes("a rate")) miss(`rate_${index}`, `Product ${n} rate`);
       if (math.missing.includes("total acres")) miss("acres", "Total acres");
       if (math.missing.includes("tank size")) miss("tank_gallons", "Tank size");
-      if (math.missing.includes("number of tanks")) miss("tank_count", "Number of tanks");
+      if (math.missing.includes("number of tanks")) miss("tank_count", "Number of loads");
+      if (math.missing.includes("spray volume")) miss("spray_gpa", "Spray volume");
     }
+    if (product.rate_off_label && !String(product.rate_note || "").trim()) miss(`rate_note_${index}`, `Product ${n} off-label note`);
     const rei = Number(product.rei_hours);
     if (!Number.isFinite(rei) || rei < 0) miss(`rei_${index}`, `Product ${n} REI`);
   });
   const warnings = [];
   if (!String(input.az_license || "").trim()) warnings.push("AZ license # is missing.");
+  products.forEach((product, index) => {
+    if (product.rate_off_label) warnings.push(`Product ${index + 1} rate is outside the label range.`);
+  });
   return { ok: errors.length === 0, errors, fields, warnings };
 }
 

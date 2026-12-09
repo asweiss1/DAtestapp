@@ -119,6 +119,7 @@ test("a spray is not saved until the Arizona log fields are filled", () => {
     blockIds: [tannat, cab],
     total_acres: 3.5,
     crop: "Wine grapes",
+    spray_gpa: 50,
     tank_gallons: 100,
     tank_count: 2,
     products: [{
@@ -243,6 +244,7 @@ test("a missing rate is listed by the save button, and a complete spray is saved
     blockIds: [tannat],
     total_acres: 0.52,
     crop: "Wine grapes",
+    spray_gpa: 50,
     tank_gallons: 100,
     tank_count: 1,
     products: [{

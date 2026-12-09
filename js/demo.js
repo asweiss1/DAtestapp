@@ -70,16 +70,17 @@ export function demoCrew() {
 
 export const DEMO_SAM_ID = "66666666-6666-4666-8666-666666666666";
 
-// Example rates so the masked-pay control can be tried. Not real wages.
+// Sample pay for the demo only. Every person on the crew is $18 an hour.
 export function demoPay() {
-  const note = "Demo pay, not a real wage.";
-  return [
-    { id: "d7000001-0000-4000-8000-000000000001", user_id: "d6000001-0000-4000-8000-000000000001", hourly_rate: 22, effective_from: "2026-01-01", demo_note: note },
-    { id: "d7000002-0000-4000-8000-000000000002", user_id: "d6000002-0000-4000-8000-000000000002", hourly_rate: 20, effective_from: "2026-01-01", demo_note: note },
-    { id: "d7000003-0000-4000-8000-000000000003", user_id: "d6000003-0000-4000-8000-000000000003", hourly_rate: 19.5, effective_from: "2026-01-01", demo_note: note },
-    { id: "d7000004-0000-4000-8000-000000000004", user_id: "d6000004-0000-4000-8000-000000000004", hourly_rate: 24, effective_from: "2026-01-01", demo_note: note },
-    { id: "w1", user_id: DEMO_SAM_ID, hourly_rate: 18, effective_from: "2026-01-01", demo_note: note },
-  ].map((row) => ({ ...row }));
+  const note = "Demo pay, not a real wage. $18 an hour.";
+  const people = [
+    ["d7000001-0000-4000-8000-000000000001", "d6000001-0000-4000-8000-000000000001"],
+    ["d7000002-0000-4000-8000-000000000002", "d6000002-0000-4000-8000-000000000002"],
+    ["d7000003-0000-4000-8000-000000000003", "d6000003-0000-4000-8000-000000000003"],
+    ["d7000004-0000-4000-8000-000000000004", "d6000004-0000-4000-8000-000000000004"],
+    ["w1", DEMO_SAM_ID],
+  ];
+  return people.map(([id, user_id]) => ({ id, user_id, hourly_rate: 18, effective_from: "2026-01-01", demo_note: note }));
 }
 
 export function demoApplicators() {
