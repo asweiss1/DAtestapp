@@ -11,6 +11,7 @@ import {
   applicationLabel,
   blockWaterHours,
   countStatus,
+  defaultRateUnit,
   elapsedSeconds,
   filterSprays,
   formatDuration,
@@ -1096,50 +1097,61 @@ function sprayForm(state) {
     <h2>Log a spray</h2>
     <p class="note">Required for the Arizona application log: applicator, AZ license, date, time, ranch and blocks, total acres, each product with its active ingredient, EPA number and total applied, the crop, and the REI.</p>
     ${limits.reiHours == null ? "" : `<p class="banner">Longest REI is ${limits.reiHours} hours${limits.reiName ? ` (${esc(limits.reiName)})` : ""}.${until ? ` Do not re-enter until ${esc(until)}.` : ""}${limits.phiDays == null ? "" : ` Longest PHI is ${limits.phiDays} days${limits.phiName ? ` (${esc(limits.phiName)})` : ""}.`}</p>`}
-    <form class="form" id="spray-record">
-      <select name="applicator_id" data-act="pick-applicator" required>
+    <form class="form" id="spray-record" novalidate>
+      <select name="applicator_id" data-act="pick-applicator" class="${mark(state, "applicator_id")}">
         <option value="">Applicator</option>
         ${applicators.map((a) => `<option value="${a.id}" ${draft.applicator_id === a.id ? "selected" : ""}>${esc(a.name)}${a.az_license ? ` · ${esc(a.az_license)}` : ""}</option>`).join("")}
       </select>
       <input name="az_license" placeholder="AZ license number" value="${esc(draft.az_license || "")}" />
       ${String(draft.az_license || "").trim() ? "" : `<p class="banner" id="license-warn">AZ license # is missing. The spray can still be saved. A manager can fill the number in on Applicators.</p>`}
-      <input name="date" type="date" value="${esc(draft.spray_date || vineyardToday(state.vineyard.timezone))}" required />
-      <div class="pair"><input name="start" type="time" value="${esc(draft.started_time || "")}" required /><input name="end" type="time" value="${esc(draft.ended_time || "")}" /></div>
-      ${blockChoices(state, draft.blockIds)}
+      <input name="date" type="date" class="${mark(state, "date")}" value="${esc(draft.spray_date || vineyardToday(state.vineyard.timezone))}" />
+      <div class="pair"><input name="start" type="time" class="${mark(state, "start")}" value="${esc(draft.started_time || "")}" /><input name="end" type="time" value="${esc(draft.ended_time || "")}" /></div>
+      <div id="spray-blocks" class="${mark(state, "block")}">${blockChoices(state, draft.blockIds)}</div>
       <p id="spray-site"><strong>Site</strong> ${esc(draft.site_name || "Tick the blocks. The ranch and block names fill in here.")}</p>
-      <input id="spray-acres" name="acres" inputmode="decimal" placeholder="Total acres" value="${esc(draft.total_acres || "")}" ${draft.acresOverride && (state.role === "manager" || state.role === "developer") ? "" : "readonly"} />
+      <input id="spray-acres" name="acres" inputmode="decimal" placeholder="Total acres" class="${mark(state, "acres")}" value="${esc(draft.total_acres || "")}" ${draft.acresOverride && (state.role === "manager" || state.role === "developer") ? "" : "readonly"} />
       ${(draft.missingAcres || []).length ? `<p class="meta" id="acres-note">${esc(draft.missingAcres.join(", "))}: no acreage.</p>` : `<p class="meta" id="acres-note"></p>`}
       ${state.role === "manager" || state.role === "developer" ? `<button class="ghost" type="button" data-act="edit-acres">${draft.acresOverride ? "Using your acres" : "Edit acres"}</button>` : ""}
       <select name="application_type">
         ${[["canopy", "Canopy spray"], ["fertigation", "Fertigation"], ["herbicide", "Herbicide"]].map(([id, label]) => `<option value="${id}" ${(draft.application_type || "canopy") === id ? "selected" : ""}>${label}</option>`).join("")}
       </select>
-      <div class="pair"><input name="tank_gallons" inputmode="decimal" placeholder="Tank size (gal)" value="${esc(draft.tank_gallons || "")}" required /><input name="tank_count" inputmode="decimal" placeholder="Number of tanks" value="${esc(draft.tank_count || "")}" required /></div>
-      <input name="crop" placeholder="Crop" value="${esc(draft.crop || "Wine grapes")}" required />
+      <div class="pair"><input name="tank_gallons" inputmode="decimal" placeholder="Tank size (gal)" class="${mark(state, "tank_gallons")}" value="${esc(draft.tank_gallons || "")}" /><input name="tank_count" inputmode="decimal" placeholder="Number of tanks" class="${mark(state, "tank_count")}" value="${esc(draft.tank_count || "")}" /></div>
+      <input name="crop" placeholder="Crop" class="${mark(state, "crop")}" value="${esc(draft.crop || "Wine grapes")}" />
       ${draft.products.map((product, i) => productLine(state, product, i)).join("")}
       <button class="ghost" type="button" data-act="add-product">Add another product</button>
       <input name="rec_number" placeholder="Rec # (optional)" value="${esc(draft.rec_number || "")}" />
       <input name="notes" placeholder="Notes (optional)" value="${esc(draft.notes || "")}" />
       <input name="photo" type="file" accept="image/*" />
       ${mixSheetHtml(draft, draft.products || [])}
+      ${sprayErrorBox(state)}
       <button class="big" type="submit">Save spray</button>
     </form>
-    ${(state.sprayErrors || []).map((line) => `<p class="banner">${esc(line)}</p>`).join("")}
   `);
+}
+
+function mark(state, name) {
+  return (state.sprayFields || []).includes(name) ? "bad" : "";
+}
+
+function sprayErrorBox(state) {
+  const lines = state.sprayErrors || [];
+  if (!lines.length) return "";
+  return `<div id="spray-save-errors" class="banner spray-errors" role="alert"><strong>Still needed</strong><ul>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>`;
 }
 
 function productLine(state, product, i) {
   const units = ["fl oz", "oz", "lb", "pt", "qt", "gal", "%"];
   const bases = [["per_acre", "per acre"], ["per_100_gal", "per 100 gal tank"], ["per_tank", "per tank"]];
   const query = state.chemQuery && String(state.chemLine) === String(i) ? state.chemQuery : "";
+  const unitValue = product.unit || defaultRateUnit(product.formulation);
   return `<section class="panel"><h2>Product ${i + 1}</h2>
     <input data-act="chem-find" data-line="${i}" placeholder="Type to find a product" value="${esc(query)}" />
     <div id="chem-hits-${i}">${query ? chemHits(state, i, query) : ""}</div>
-    <input name="product_name_${i}" placeholder="Product name" value="${esc(product.product_name || "")}" required />
-    <input name="active_${i}" placeholder="Active ingredient" value="${esc(product.active_ingredient || "")}" required />
-    <input name="epa_${i}" placeholder="EPA registration #" value="${esc(product.epa_reg || "")}" required />
-    <input name="rate_${i}" inputmode="decimal" placeholder="Rate, e.g. 32" value="${esc(product.amount || "")}" />
+    <input name="product_name_${i}" class="${mark(state, `product_name_${i}`)}" placeholder="Product name" value="${esc(product.product_name || "")}" />
+    <input name="active_${i}" class="${mark(state, `active_${i}`)}" placeholder="Active ingredient" value="${esc(product.active_ingredient || "")}" />
+    <input name="epa_${i}" class="${mark(state, `epa_${i}`)}" placeholder="EPA registration #" value="${esc(product.epa_reg || "")}" />
+    <input name="rate_${i}" class="${mark(state, `rate_${i}`)}" inputmode="decimal" placeholder="Rate, e.g. 32" value="${esc(product.amount || "")}" />
     ${product.grape_rate ? `<p class="meta">Label rate: ${esc(product.grape_rate)}</p>` : ""}
-    <select name="unit_${i}">${units.map((unit) => `<option ${product.unit === unit ? "selected" : ""}>${esc(unit)}</option>`).join("")}</select>
+    <select name="unit_${i}">${units.map((unit) => `<option ${unitValue === unit ? "selected" : ""}>${esc(unit)}</option>`).join("")}</select>
     <select name="basis_${i}">${bases.map(([id, label]) => `<option value="${id}" ${(product.rate_basis || "per_acre") === id ? "selected" : ""}>${label}</option>`).join("")}</select>
     <p class="meta" id="math-${i}">${esc((rateMath(product, state.sprayDraft || {})).ok ? rateMath(product, state.sprayDraft || {}).line : rateMath(product, state.sprayDraft || {}).message)}</p>
     <p class="meta">Total applied ${esc(product.total_override ? (product.total_applied || "") : ((rateMath(product, state.sprayDraft || {})).totalText || "—"))}</p>

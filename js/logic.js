@@ -1365,14 +1365,15 @@ export function withLargerUnit(qty, unit) {
 }
 
 export function rateMath(product, spray) {
-  const rate = Number(product?.amount);
+  const rateText = String(product?.amount ?? "").trim();
+  const rate = Number(rateText);
   const unit = product?.unit || "";
   const basis = product?.rate_basis || "per_acre";
   const acres = Number(spray?.total_acres);
   const tanks = Number(spray?.tank_count);
   const gallons = Number(spray?.tank_gallons);
   const missing = [];
-  if (!Number.isFinite(rate)) missing.push("a rate");
+  if (!rateText || !Number.isFinite(rate)) missing.push("a rate");
   if (basis === "per_acre" && !(Number.isFinite(acres) && acres > 0)) missing.push("total acres");
   if (basis === "per_100_gal") {
     if (!(Number.isFinite(gallons) && gallons > 0)) missing.push("tank size");
@@ -1549,34 +1550,56 @@ export function sprayApplicatorSnapshot(applicator) {
   };
 }
 
+export function defaultRateUnit(formulation) {
+  const text = String(formulation || "").toUpperCase();
+  if (/\b(WG|WDG|DF|WP|SP|WSP)\b/.test(text)) return "oz";
+  return "fl oz";
+}
+
+export function spraySavedNotice(demo, warning) {
+  const base = demo ? "Saved (demo, not stored)." : "Spray mix logged on this phone.";
+  return warning ? `${base} ${warning}` : base;
+}
+
 export function validateSpray(input) {
   const errors = [];
-  if (!String(input.applicator_name || "").trim()) errors.push("Choose the applicator.");
-  if (!input.spray_date) errors.push("Date is required.");
-  if (!input.started_time) errors.push("Start time is required.");
-  if (!(input.blockIds || []).length) errors.push("Choose at least one block.");
+  const fields = [];
+  const miss = (field, label) => {
+    const line = `${label} is missing.`;
+    if (!errors.includes(line)) errors.push(line);
+    if (!fields.includes(field)) fields.push(field);
+  };
+  if (!String(input.applicator_name || "").trim()) miss("applicator_id", "Applicator");
+  if (!input.spray_date) miss("date", "Date");
+  if (!input.started_time) miss("start", "Start time");
+  if (!(input.blockIds || []).length) miss("block", "Blocks");
   const acres = Number(input.total_acres);
-  if (!Number.isFinite(acres) || acres < 0) errors.push("Total acres is required.");
-  if (!String(input.crop || "").trim()) errors.push("Crop is required.");
-  if (!Number.isFinite(Number(input.tank_gallons)) || Number(input.tank_gallons) <= 0) errors.push("Tank size is required.");
-  if (!Number.isFinite(Number(input.tank_count)) || Number(input.tank_count) <= 0) errors.push("Number of tanks is required.");
+  if (!Number.isFinite(acres) || acres < 0) miss("acres", "Total acres");
+  if (!String(input.crop || "").trim()) miss("crop", "Crop");
+  if (!Number.isFinite(Number(input.tank_gallons)) || Number(input.tank_gallons) <= 0) miss("tank_gallons", "Tank size");
+  if (!Number.isFinite(Number(input.tank_count)) || Number(input.tank_count) <= 0) miss("tank_count", "Number of tanks");
   const products = input.products || [];
-  if (!products.length) errors.push("Add at least one product.");
+  if (!products.length) miss("product_name_0", "Product");
   products.forEach((product, index) => {
     const n = index + 1;
-    if (!String(product.product_name || "").trim()) errors.push(`Product ${n} needs a name.`);
-    if (!String(product.active_ingredient || "").trim()) errors.push(`Product ${n} needs the active ingredient.`);
-    if (!String(product.epa_reg || "").trim()) errors.push(`Product ${n} needs the EPA registration number.`);
+    if (!String(product.product_name || "").trim()) miss(`product_name_${index}`, `Product ${n} name`);
+    if (!String(product.active_ingredient || "").trim()) miss(`active_${index}`, `Product ${n} active ingredient`);
+    if (!String(product.epa_reg || "").trim()) miss(`epa_${index}`, `Product ${n} EPA number`);
     const math = rateMath(product, input);
     if (product.total_override) {
-      if (!String(product.total_applied || "").trim()) errors.push(`Product ${n} needs the total applied.`);
-    } else if (!math.ok) errors.push(`Product ${n}: ${math.message}`);
+      if (!String(product.total_applied || "").trim()) miss(`total_${index}`, `Product ${n} total applied`);
+    } else if (!math.ok) {
+      if (math.missing.includes("a rate")) miss(`rate_${index}`, `Product ${n} rate`);
+      if (math.missing.includes("total acres")) miss("acres", "Total acres");
+      if (math.missing.includes("tank size")) miss("tank_gallons", "Tank size");
+      if (math.missing.includes("number of tanks")) miss("tank_count", "Number of tanks");
+    }
     const rei = Number(product.rei_hours);
-    if (!Number.isFinite(rei) || rei < 0) errors.push(`Product ${n} needs the REI in hours.`);
+    if (!Number.isFinite(rei) || rei < 0) miss(`rei_${index}`, `Product ${n} REI`);
   });
   const warnings = [];
   if (!String(input.az_license || "").trim()) warnings.push("AZ license # is missing.");
-  return { ok: errors.length === 0, errors, warnings };
+  return { ok: errors.length === 0, errors, fields, warnings };
 }
 
 export function licenseCell(spray) {

@@ -53,6 +53,8 @@ import {
   blockHasOwnTasks,
   sprayApplicatorSnapshot,
   spraySite,
+  defaultRateUnit,
+  spraySavedNotice,
   validateSpray,
 } from "./logic.js";
 import { machineQuery, needsModel, partSearchUrl, pushPartRecent } from "./parts.js";
@@ -222,11 +224,11 @@ function refreshReports() {
   });
 }
 
-function paint() {
+function paint({ force = false } = {}) {
   refreshReports();
   const root = document.getElementById("app");
   if (!root) return;
-  if (userIsTyping()) {
+  if (!force && userIsTyping()) {
     state.pendingPaint = true;
     return;
   }
@@ -235,6 +237,11 @@ function paint() {
   const timer = document.getElementById("live-timer");
   const job = openJobFor(state.data.labor, state.userId);
   if (timer && job) timer.textContent = formatDuration(elapsedSeconds(job));
+  if (state.sprayScroll) {
+    state.sprayScroll = false;
+    const target = document.querySelector("#spray-record .bad") || document.getElementById("spray-save-errors");
+    if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "center" });
+  }
 }
 
 function blankToNull(record) {
@@ -1158,10 +1165,12 @@ function onClick(event) {
     const line = state.sprayDraft.products[Number(el.dataset.line)];
     const chemical = state.data.chemicals.find((row) => row.id === el.dataset.id);
     if (line && chemical) {
-      Object.assign(line, applyChemical(chemical, state.sprayDraft.application_type), {
+      const picked = applyChemical(chemical, state.sprayDraft.application_type);
+      const keepUnit = line.unit && line.unit !== "fl oz" && line.unit !== defaultRateUnit(line.formulation);
+      Object.assign(line, picked, {
         amount: line.amount,
-        unit: line.unit,
-        rate_basis: line.rate_basis,
+        unit: keepUnit ? line.unit : defaultRateUnit(picked.formulation),
+        rate_basis: line.rate_basis || "per_acre",
         total_applied: line.total_applied,
       });
     }
@@ -2508,9 +2517,11 @@ async function saveSprayMix(form, fd) {
   };
   const check = validateSpray(numeric);
   state.sprayErrors = check.errors;
+  state.sprayFields = check.fields || [];
   if (!check.ok) {
-    state.notice = check.errors[0];
-    paint();
+    state.notice = "";
+    state.sprayScroll = true;
+    paint({ force: true });
     return;
   }
   const licenseWarning = (check.warnings || [])[0] || "";
@@ -2614,9 +2625,10 @@ async function saveSprayMix(form, fd) {
   }
   state.sprayDraft = emptySprayDraft();
   state.sprayErrors = [];
-  state.notice = licenseWarning ? `Spray mix logged on this phone. ${licenseWarning}` : "Spray mix logged on this phone.";
-  location.hash = `#/spray/${sprayId}`;
-  paint();
+  state.sprayFields = [];
+  state.pendingNotice = spraySavedNotice(state.demo, licenseWarning);
+  location.hash = "#/sprays";
+  paint({ force: true });
 }
 
 function searchSprays(fd) {
@@ -2843,7 +2855,7 @@ window.addEventListener("hashchange", () => {
   applyRoute();
   state.notice = state.pendingNotice || "";
   state.pendingNotice = "";
-  paint();
+  paint({ force: true });
 });
   window.addEventListener("online", () => {
     state.online = true;

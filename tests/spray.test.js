@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { demoChemicals } from "../js/chemicals.js";
 import { demoApplicators, demoCatalog } from "../js/demo.js";
@@ -8,6 +9,8 @@ import {
   buildReports,
   filterSprays,
   acreageSum,
+  defaultRateUnit,
+  spraySavedNotice,
   intervalCaption,
   mixPlan,
   mixLimits,
@@ -136,6 +139,153 @@ test("a spray is not saved until the Arizona log fields are filled", () => {
     unit: "fl oz",
     rate_basis: "per_acre",
   }, { total_acres: 3.5 }), "21 fl oz");
+});
+
+test("a missing rate is listed by the save button, and a complete spray is saved in demo", () => {
+  const partial = validateSpray({
+    applicator_name: "Holly Howard",
+    spray_date: "2026-06-01",
+    started_time: "06:00",
+    blockIds: [tannat],
+    total_acres: 0.52,
+    crop: "Wine grapes",
+    tank_gallons: 100,
+    tank_count: 1,
+    products: [{
+      product_name: "Switch 62.5WG",
+      active_ingredient: "cyprodinil",
+      epa_reg: "100-953",
+      amount: "",
+      unit: "fl oz",
+      rate_basis: "per_acre",
+      rei_hours: 12,
+      phi_days: 7,
+      formulation: "WDG/DF",
+    }],
+  });
+  assert.equal(partial.ok, false);
+  assert.ok(partial.errors.includes("Product 1 rate is missing."));
+  assert.ok(partial.fields.includes("rate_0"));
+  const base = {
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+  };
+  const blocks = [{ id: tannat, name: "DA Tannat", row_count: 40, acres: 0.52, sort_order: 1 }];
+  const form = renderApp({
+    ...base,
+    route: "spray",
+    param: "new",
+    sprayErrors: partial.errors,
+    sprayFields: partial.fields,
+    sprayDraft: {
+      applicator_name: "Holly Howard",
+      az_license: "",
+      spray_date: "2026-06-01",
+      started_time: "06:00",
+      blockIds: [tannat],
+      site_name: "DA Ranch: DA Tannat",
+      total_acres: "0.52",
+      tank_gallons: "100",
+      tank_count: "1",
+      crop: "Wine grapes",
+      application_type: "canopy",
+      products: [{
+        product_name: "Switch 62.5WG",
+        active_ingredient: "cyprodinil",
+        epa_reg: "100-953",
+        amount: "",
+        formulation: "WDG/DF",
+        rei_hours: 12,
+        phi_days: 7,
+      }],
+    },
+    data: {
+      blocks,
+      tasks: [],
+      labor: [],
+      passes: [],
+      passTasks: [],
+      areas: [],
+      chemicals: demoChemicals(),
+      sprays: [],
+      sprayBlocks: [],
+      sprayProducts: [],
+      applicators: demoApplicators(),
+      watering: [],
+      waterBlocks: [],
+      weeds: [],
+      profiles: [],
+      members: [],
+    },
+  });
+  assert.ok(form.indexOf("spray-save-errors") < form.indexOf("Save spray"));
+  assert.match(form, /Product 1 rate is missing/);
+  assert.match(form, /name="rate_0" class="bad"/);
+  assert.match(form, /<form class="form" id="spray-record" novalidate>/);
+  assert.match(form, /<option selected>oz<\/option>/);
+  assert.equal(defaultRateUnit("WDG/DF"), "oz");
+  assert.equal(defaultRateUnit("WP"), "oz");
+  assert.equal(defaultRateUnit("SP"), "oz");
+  assert.equal(defaultRateUnit("SC/F"), "fl oz");
+  const done = validateSpray({
+    applicator_name: "Holly Howard",
+    az_license: "",
+    spray_date: "2026-06-01",
+    started_time: "06:00",
+    blockIds: [tannat],
+    total_acres: 0.52,
+    crop: "Wine grapes",
+    tank_gallons: 100,
+    tank_count: 1,
+    products: [{
+      product_name: "Switch 62.5WG",
+      active_ingredient: "cyprodinil",
+      epa_reg: "100-953",
+      amount: 5,
+      unit: "oz",
+      rate_basis: "per_acre",
+      rei_hours: 12,
+      phi_days: 7,
+    }],
+  });
+  assert.equal(done.ok, true);
+  const saved = renderApp({
+    ...base,
+    route: "sprays",
+    param: "",
+    notice: spraySavedNotice(true, "AZ license # is missing."),
+    sprayFilter: {},
+    data: {
+      blocks,
+      tasks: [],
+      labor: [],
+      sprays: [{ id: "s9", spray_date: "2026-06-01", application_type: "canopy", kind: "foliar", deleted_at: null, block_id: tannat }],
+      sprayBlocks: [{ spray_id: "s9", block_id: tannat }],
+      sprayProducts: [{ spray_id: "s9", product_name: "Switch 62.5WG", sort_order: 1 }],
+      chemicals: [],
+      applicators: demoApplicators(),
+      profiles: [],
+      members: [],
+      passes: [],
+      areas: [],
+      watering: [],
+      weeds: [],
+    },
+  });
+  assert.match(saved, /Saved \(demo, not stored\)/);
+  assert.match(saved, /Switch 62.5WG/);
+  const src = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  const mix = src.slice(src.indexOf("async function saveSprayMix"), src.indexOf("function searchSprays"));
+  assert.match(mix, /paint\(\{ force: true \}\)/);
+  assert.match(mix, /spraySavedNotice\(state\.demo/);
 });
 
 test("the Arizona export has one row per product and every required column", () => {
