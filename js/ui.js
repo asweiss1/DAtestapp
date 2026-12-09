@@ -7,6 +7,7 @@ import { pickQuote, quotesToShow, quoteVisitKey } from "./quotes.js";
 import { tourSteps } from "./tour.js";
 import { heatAlert, stationUrl, weatherLines } from "./weather.js";
 import {
+  acreageSum,
   applicationLabel,
   blockWaterHours,
   countStatus,
@@ -14,9 +15,14 @@ import {
   filterSprays,
   formatDuration,
   formatHours,
+  earliestHarvest,
   formatWhen,
+  intervalCaption,
   logTouches,
   mixLimits,
+  mixPlan,
+  rateMath,
+  spraySite,
   openCrewJobs,
   openJobFor,
   ranchOf,
@@ -28,6 +34,7 @@ import {
   sprayProductLines,
   sumPassHours,
   sumTaskHours,
+  tasksForBlock,
   totalApplied,
   vineyardToday,
 } from "./logic.js";
@@ -236,7 +243,7 @@ function home(state) {
   const archived = seasons.filter((y) => y < state.year);
   const banner = archived.length
     ? `${archived.sort().join(", ")} season${archived.length > 1 ? "s" : ""} archived. ${state.year} started fresh on January 1. Older seasons stay in Export.`
-    : `${state.year} season. On January 1, row colors, sprays, water, weeds, and samples start fresh. Blocks stay.`;
+    : `${state.year} season. On January 1, row colors, sprays, water, weed whacking, and samples start fresh. Blocks stay.`;
   return shell(state, `
     <p class="note">${esc(banner)}</p>
     ${factCard(state)}
@@ -247,7 +254,7 @@ function home(state) {
     </div>
     <button class="ghost" type="button" data-act="go" data-href="#/export">Export</button>
     ${blocks.map((b) => `<button class="tile" type="button" data-act="go" data-href="#/block/${b.id}">
-      <span><strong>${esc(b.name)}</strong><p class="meta">${b.row_count} rows${b.variety ? ` · ${esc(b.variety)}` : ""}</p></span>
+      <span><strong>${esc(b.name)}</strong><p class="meta">${b.row_count} rows${b.variety ? ` · ${esc(b.variety)}` : ""}${acresMeta(b)}</p></span>
       <span class="meta">›</span>
     </button>`).join("") || `<p class="muted">No blocks yet.</p>`}
     <button class="ghost" type="button" data-act="go" data-href="#/more">More</button>
@@ -265,7 +272,7 @@ function work(state) {
       ${areas.map((a) => `<button class="tile" type="button" data-act="pick-place" data-kind="area" data-id="${a.id}"><span><strong>${esc(a.name)}</strong><p class="meta">Not a vine row</p></span></button>`).join("")}
     `);
   }
-  const tasks = byName(alive(state.data.tasks));
+  const tasks = byName(tasksForBlock(state.data.tasks, flow.blockId));
   const passes = byName(alive(state.data.passes));
   if (flow.step === "task") {
     const picked = state.data.blocks.find((b) => b.id === flow.blockId);
@@ -278,7 +285,7 @@ function work(state) {
         return `<button class="tile" type="button" data-act="pick-pass" data-id="${p.id}"><span><strong>Pass · ${esc(p.name)}</strong><p class="meta">${esc(names.join(" + "))}</p></span></button>`;
       }).join("")}
       ${tasks.map((t) => `<button class="tile" type="button" data-act="pick-task" data-id="${t.id}"><strong>${esc(t.label)}</strong></button>`).join("")}
-      <form class="form" id="add-task"><input name="label" placeholder="Add a task" required /><button class="ghost" type="submit">Add task</button></form>
+      <form class="form" id="add-task" data-block="${esc(flow.blockId || "")}"><input name="label" placeholder="Add a task" required /><button class="ghost" type="submit">Add task</button></form>
     `);
   }
   const block = state.data.blocks.find((b) => b.id === flow.blockId);
@@ -326,13 +333,13 @@ function blockScreen(state) {
   const block = state.data.blocks.find((b) => b.id === state.param);
   if (!block) return shell(state, `<p>That block is not on this phone.</p>`);
   const tab = state.tab || "tasks";
-  const tasks = byName(alive(state.data.tasks));
+  const tasks = byName(tasksForBlock(state.data.tasks, block.id));
   const water = (state.data.watering || []).filter((w) => !w.deleted_at && w.season_year === state.year && logTouches(w, block.id, state.data.waterBlocks, "watering_id"));
   const weeds = state.data.weeds.filter((w) => !w.deleted_at && w.block_id === block.id && w.season_year === state.year);
   const hours = blockWaterHours(state.data.watering, state.data.waterBlocks, block.id, state.year);
   const plants = Number(block.plant_count);
   const tabs = ["tasks", "water", "foliar", "herbicide", "weeds"].map((id) => {
-    const label = { tasks: "Tasks", water: "Water", foliar: "Foliar", herbicide: "Herbicide", weeds: "Weeds" }[id];
+    const label = { tasks: "Tasks", water: "Water", foliar: "Foliar", herbicide: "Herbicide", weeds: "Weed Whacking" }[id];
     return `<button type="button" class="${tab === id ? "on" : ""}" data-act="tab" data-id="${id}">${label}</button>`;
   }).join("");
   let body = "";
@@ -344,13 +351,14 @@ function blockScreen(state) {
       return `<button class="tile" type="button" data-act="go" data-href="#/task/${block.id}/${t.id}"><span><strong>${esc(t.label)}</strong><p class="meta">${done} of ${block.row_count} complete${partial ? ` · ${partial} partial` : ""} · ${esc(formatHours(hrs) || "0")} hours total</p></span></button>`;
     }).join("");
   } else if (tab === "water") {
+    const waterRows = water.slice().sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)));
     body = `<section class="panel"><p class="stat">${esc(formatHours(hours) || "0")} hours</p>
       <p class="meta">Water this season on ${esc(block.name)}</p>
       ${plants ? `<p class="meta">About ${Math.round(hours * plants)} gal if ${plants} plants × 1 gal/plant/hour</p>` : ""}
-      <p class="note">We talk about watering in <strong>hours</strong>. Each plant has 2 half-gallon emitters, so about <strong>1 gallon per plant per hour</strong>.</p>
+      <p class="note">Irrigation is logged from the home screen. This is the history for ${esc(block.name)}.</p>
       ${weatherCard(state)}
-      <form class="form" id="add-water"><input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required /><input name="hours" inputmode="decimal" placeholder="Hours" required /><input name="notes" placeholder="Notes" /><button class="big" type="submit">Save hours</button></form>
-      <ul class="list">${water.map((w) => `<li><div><strong>${esc(w.log_date)} · ${esc(w.hours)} hrs</strong><p class="meta">${esc(w.notes || "")}</p></div><button class="danger" type="button" data-act="ask-delete" data-table="watering_logs" data-id="${w.id}">Remove</button></li>`).join("")}</ul>
+      <button class="big" type="button" data-act="go" data-href="#/irrigation?block=${block.id}">Log irrigation</button>
+      <ul class="list">${waterRows.map((w) => `<li><div><strong>${esc(w.log_date)} · ${esc(w.hours)} hrs</strong><p class="meta">${w.irrigation_type === "fertigation" ? "Fertigation (older record)" : "Water"}${w.notes ? ` · ${esc(w.notes)}` : ""}</p></div></li>`).join("") || `<li><div>No irrigation yet.</div></li>`}</ul>
     </section>`;
   } else if (tab === "weeds") {
     const wh = weeds.reduce((s, w) => s + Number(w.hours || 0), 0);
@@ -360,7 +368,7 @@ function blockScreen(state) {
       <ul class="list">${weeds.map((w) => `<li><div><strong>${esc(w.log_date)} · ${esc(w.hours)} hrs</strong></div><button class="danger" type="button" data-act="ask-delete" data-table="weed_logs" data-id="${w.id}">Remove</button></li>`).join("")}</ul>
       </section>`;
   } else {
-    body = sprayPanel(state, block, tab);
+    body = sprayHistory(state, block, tab);
   }
   const lead = state.role === "manager" || state.role === "developer";
   return shell(state, `
@@ -369,55 +377,40 @@ function blockScreen(state) {
     ${block.variety ? `<button class="ghost" type="button" data-act="go" data-href="#/learn/${esc(block.id)}">Learn more</button>` : ""}
     <div class="tabs">${tabs}</div>
     ${body}
+    ${tab === "tasks" ? `<form class="form" id="add-task" data-block="${esc(block.id)}"><input name="label" placeholder="Add a task" required /><button class="ghost" type="submit">Add task</button></form>` : ""}
     ${lead && tab === "tasks" ? `<form class="form" id="block-meta">
       <input name="variety" placeholder="Variety" value="${esc(block.variety || "")}" />
       <input name="rows" type="number" min="1" value="${block.row_count}" />
       <input name="plants" type="number" min="0" placeholder="Plants (optional)" value="${esc(block.plant_count ?? "")}" />
+      <input name="acres" inputmode="decimal" placeholder="Acres" value="${esc(block.acres ?? "")}" />
+      ${block.acres_estimated && block.acres != null ? `<p class="meta">approx. from map</p>` : ""}
       <button class="ghost" type="submit">Save block</button>
     </form>
     <button class="danger" type="button" data-act="ask-delete" data-table="blocks" data-id="${block.id}">Archive this block</button>` : ""}
   `);
 }
 
-function sprayPanel(state, block, kind) {
-  const list = state.data.sprays.filter((s) => !s.deleted_at && s.block_id === block.id && s.kind === kind && s.season_year === state.year && !(state.data.sprayBlocks || []).some((link) => !link.deleted_at && link.spray_id === s.id))
-    .sort((a, b) => String(b.spray_date).localeCompare(String(a.spray_date)));
-  const current = list.find((s) => s.id === state.sprayId) || list[0];
-  const chems = alive(state.data.chemicals).filter((c) => kind === "herbicide" ? c.category === "herbicide" : c.category !== "herbicide");
-  const groups = {};
-  for (const c of chems) (groups[c.category] ||= []).push(c);
-  const options = Object.entries(groups).map(([cat, rows]) => `<optgroup label="${esc(cat)}">${rows.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</optgroup>`).join("");
+function acresMeta(block) {
+  if (block.acres == null || block.acres === "") return " · acreage not set";
+  return ` · ${block.acres} acres${block.acres_estimated ? " · approx. from map" : ""}`;
+}
+
+function sprayHistory(state, block, kind) {
+  const rows = (state.data.sprays || [])
+    .filter((s) => !s.deleted_at && s.season_year === state.year && s.kind === kind && logTouches(s, block.id, state.data.sprayBlocks, "spray_id"))
+    .sort((a, b) => String(b.spray_date).localeCompare(String(a.spray_date)) || String(b.started_time || "").localeCompare(String(a.started_time || "")));
   const label = kind === "herbicide" ? "Herbicide" : "Foliar";
-  const covering = (state.data.sprays || []).filter((s) => !s.deleted_at && s.season_year === state.year && s.kind === kind && logTouches(s, block.id, state.data.sprayBlocks, "spray_id"));
   return `${weatherCard(state)}
-    <p class="note">${label} is logged each pass. A mix that includes this block is listed here. Start a new one when the mix or the date changes.</p>
-    ${covering.map((s) => {
-      const names = sprayProductLines(s, state.data.sprayProducts).map((line) => line.product_name || line.chemical_name).filter(Boolean).join(", ");
-      return `<button class="tile" type="button" data-act="go" data-href="#/spray/${s.id}"><span><strong>${esc(s.spray_date)} · ${esc(names || s.chemical_name)}</strong><p class="meta">${esc(applicationLabel(s))}</p></span></button>`;
-    }).join("")}
-    <form class="form" id="spray-form">
-      <input type="hidden" name="kind" value="${kind}" />
-      <input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required />
-      <select name="chemical_id"><option value="">Chemical</option>${options}</select>
-      <input name="chemical_name" placeholder="Or type a chemical name" />
-      <input name="rate" placeholder="Rate" />
-      <input name="volume" placeholder="Volume (gal/ac)" />
-      <input name="tank" placeholder="Tank gal" />
-      <input name="rec_number" placeholder="Rec # (optional)" />
-      <input name="notes" placeholder="Notes" />
-      <input name="photo" type="file" accept="image/*" />
-      <button class="big" type="submit">Log pass</button>
-    </form>
-    ${list.map((s) => `<button class="tile" type="button" data-act="select-spray" data-id="${s.id}"><span><strong>${esc(s.spray_date)} · ${esc(s.chemical_name)}</strong><p class="meta">${[s.rate, s.rec_number ? `Rec ${s.rec_number}` : "", s.photo_path ? "Photo" : ""].filter(Boolean).join(" · ")}</p></span></button>`).join("")}
-    ${current ? `<section class="panel stack"><p>${esc(current.chemical_name)} · ${Object.keys(current.rows_done || {}).length} of ${block.row_count} rows</p>
-      ${current.rec_number ? `<p class="meta">Rec ${esc(current.rec_number)}</p>` : ""}
-      ${state.photoUrls?.[current.photo_path] ? `<img class="shot" alt="Spray photo" src="${esc(state.photoUrls[current.photo_path])}" />` : ""}
-      <div class="rows">${Array.from({ length: block.row_count }, (_, i) => {
-        const on = Boolean((current.rows_done || {})[String(i + 1)]);
-        return `<button type="button" class="row-btn ${on ? "status-complete" : "status-none"}" data-act="spray-row" data-row="${i + 1}">${i + 1}</button>`;
-      }).join("")}</div>
-      <button class="danger" type="button" data-act="ask-delete" data-table="spray_logs" data-id="${current.id}">Remove this pass</button>
-    </section>` : ""}`;
+    <p class="note">${label} mixes are logged from the home screen. This is the history for ${esc(block.name)}.</p>
+    <button class="big" type="button" data-act="go" data-href="#/spray/new?block=${block.id}">Log a spray</button>
+    ${rows.map((spray) => {
+      const lines = sprayProductLines(spray, state.data.sprayProducts);
+      const names = lines.map((line) => line.product_name || line.chemical_name).filter(Boolean).join(", ") || spray.chemical_name || "Product";
+      const rate = lines.map((line) => line.amount ? `${line.amount} ${line.unit || ""} ${rateBasisLabel(line.rate_basis)}`.trim() : (spray.rate || "")).filter(Boolean).join("; ");
+      const rei = lines.map((line) => intervalCaption(line, "rei")).find(Boolean) || "";
+      const phi = lines.map((line) => intervalCaption(line, "phi")).find(Boolean) || "";
+      return `<button class="tile" type="button" data-act="go" data-href="#/spray/${spray.id}"><span><strong>${esc(spray.spray_date)} · ${esc(applicationLabel(spray))}</strong><p class="meta">${esc(names)}</p><p class="meta">${esc([rate, rei && `REI ${rei}`, phi && `PHI ${phi}`, spray.applicator_name].filter(Boolean).join(" · "))}</p></span></button>`;
+    }).join("") || `<p class="muted">No ${label.toLowerCase()} yet.</p>`}`;
 }
 
 function taskScreen(state) {
@@ -941,17 +934,50 @@ export function renderApp(state) {
   return home(state);
 }
 
-function blockChoices(state) {
+function blockChoices(state, pickedIds) {
+  const picked = new Set(pickedIds || []);
   const blocks = byName(alive(state.data.blocks));
   const groups = [
     ["DA Ranch", blocks.filter((b) => ranchOf(b) === "DA Ranch")],
     ["House Mountain", blocks.filter((b) => ranchOf(b) === "House Mountain")],
   ];
+  const other = blocks.filter((b) => ranchOf(b) === "Other");
+  const box = (ranch, b) => `<label class="check"><input type="checkbox" name="block" value="${b.id}" data-ranch="${esc(ranch)}" ${picked.has(b.id) ? "checked" : ""}/> ${esc(b.name)}${b.acres == null || b.acres === "" ? "" : ` <span class="meta">${b.acres} acres${b.acres_estimated ? " · approx. from map" : ""}</span>`}</label>`;
   return groups.map(([ranch, rows]) => `
     <p class="meta">${esc(ranch)}</p>
     <button class="ghost" type="button" data-act="ranch-all" data-ranch="${esc(ranch)}">Select all ${esc(ranch)}</button>
-    ${rows.map((b) => `<label class="check"><input type="checkbox" name="block" value="${b.id}" data-ranch="${esc(ranch)}" ${state.sprayDraft?.blockIds?.includes(b.id) ? "checked" : ""}/> ${esc(b.name)}</label>`).join("")}
-  `).join("");
+    ${rows.map((b) => box(ranch, b)).join("")}
+  `).join("") + (other.length ? `<p class="meta">Other</p>${other.map((b) => box("Other", b)).join("")}` : "");
+}
+
+function chosenBlocks(state, ids) {
+  return (ids || []).map((id) => (state.data.blocks || []).find((b) => b.id === id)).filter(Boolean);
+}
+
+function mixSheetHtml(draft, products) {
+  const gallons = Number(draft.tank_gallons);
+  const tanks = Number(draft.tank_count);
+  const water = Number.isFinite(gallons) && gallons > 0 && Number.isFinite(tanks) && tanks > 0
+    ? `${gallons} gal × ${tanks} = ${Math.round(gallons * tanks * 10) / 10} gal`
+    : "Need tank size and number of tanks.";
+  const limits = mixLimits(products);
+  const until = formatWhen(reentryUntil(draft.spray_date, draft.started_time, limits.reiHours));
+  const harvest = earliestHarvest(draft.spray_date, limits.phiDays);
+  const steps = mixPlan(products);
+  return `<section class="panel" id="mix-sheet"><h2>Final mix</h2>
+    <p>${esc(draft.site_name || "Tick the blocks.")}</p>
+    <p class="meta">${draft.total_acres ? `${esc(draft.total_acres)} acres` : "Need total acres."} · Water ${esc(water)}</p>
+    <p class="meta">Longest REI ${limits.reiHours == null ? "—" : `${limits.reiHours} h${limits.reiName ? ` (${esc(limits.reiName)})` : ""}`}${until ? `. Do not re-enter until ${esc(until)}.` : ""}</p>
+    <p class="meta">Longest PHI ${limits.phiDays == null ? "—" : `${limits.phiDays} days${limits.phiName ? ` (${esc(limits.phiName)})` : ""}`}${harvest ? `. Earliest harvest ${esc(harvest)}.` : ""}</p>
+    <p class="note">The label's own mixing instructions win.</p>
+    ${steps.map((step) => {
+      if (step.kind === "water") return `<p><strong>${step.n}.</strong> ${esc(step.text)}</p>`;
+      const math = rateMath(step.product, draft);
+      const flag = step.unverified ? " Formulation not confirmed." : "";
+      return `<p><strong>${step.n}.</strong> ${esc(step.text)}${flag ? ` <span class="meta">${esc(flag)}</span>` : ""}<br><span class="meta">EPA ${esc(step.product.epa_reg || "—")} · ${esc(step.product.amount ? `${step.product.amount} ${step.product.unit || ""} ${rateBasisLabel(step.product.rate_basis)}` : "Need a rate")}<br>Per tank ${esc(math.ok ? math.perTankText : math.message)} · Total ${esc(math.ok ? math.totalText : math.message)} · REI ${esc(intervalCaption(step.product, "rei"))} · PHI ${esc(intervalCaption(step.product, "phi"))}</span></p>`;
+    }).join("")}
+    <button class="ghost" type="button" data-act="print">Print mix</button>
+  </section>`;
 }
 
 function spraysScreen(state) {
@@ -1024,9 +1050,11 @@ function sprayForm(state) {
       ${String(draft.az_license || "").trim() ? "" : `<p class="banner" id="license-warn">AZ license # is missing. The spray can still be saved. A manager can fill the number in on Applicators.</p>`}
       <input name="date" type="date" value="${esc(draft.spray_date || vineyardToday(state.vineyard.timezone))}" required />
       <div class="pair"><input name="start" type="time" value="${esc(draft.started_time || "")}" required /><input name="end" type="time" value="${esc(draft.ended_time || "")}" /></div>
-      ${blockChoices(state)}
-      <input name="site_name" placeholder="Ranch / site" value="${esc(draft.site_name || "")}" />
-      <input name="acres" inputmode="decimal" placeholder="Total acres" value="${esc(draft.total_acres || "")}" required />
+      ${blockChoices(state, draft.blockIds)}
+      <p id="spray-site"><strong>Site</strong> ${esc(draft.site_name || "Tick the blocks. The ranch and block names fill in here.")}</p>
+      <input id="spray-acres" name="acres" inputmode="decimal" placeholder="Total acres" value="${esc(draft.total_acres || "")}" ${draft.acresOverride && (state.role === "manager" || state.role === "developer") ? "" : "readonly"} />
+      ${(draft.missingAcres || []).length ? `<p class="meta" id="acres-note">${esc(draft.missingAcres.join(", "))}: no acreage.</p>` : `<p class="meta" id="acres-note"></p>`}
+      ${state.role === "manager" || state.role === "developer" ? `<button class="ghost" type="button" data-act="edit-acres">${draft.acresOverride ? "Using your acres" : "Edit acres"}</button>` : ""}
       <select name="application_type">
         ${[["canopy", "Canopy spray"], ["fertigation", "Fertigation"], ["herbicide", "Herbicide"]].map(([id, label]) => `<option value="${id}" ${(draft.application_type || "canopy") === id ? "selected" : ""}>${label}</option>`).join("")}
       </select>
@@ -1037,6 +1065,7 @@ function sprayForm(state) {
       <input name="rec_number" placeholder="Rec # (optional)" value="${esc(draft.rec_number || "")}" />
       <input name="notes" placeholder="Notes (optional)" value="${esc(draft.notes || "")}" />
       <input name="photo" type="file" accept="image/*" />
+      ${mixSheetHtml(draft, draft.products || [])}
       <button class="big" type="submit">Save spray</button>
     </form>
     ${(state.sprayErrors || []).map((line) => `<p class="banner">${esc(line)}</p>`).join("")}
@@ -1053,11 +1082,17 @@ function productLine(state, product, i) {
     <input name="product_name_${i}" placeholder="Product name" value="${esc(product.product_name || "")}" required />
     <input name="active_${i}" placeholder="Active ingredient" value="${esc(product.active_ingredient || "")}" required />
     <input name="epa_${i}" placeholder="EPA registration #" value="${esc(product.epa_reg || "")}" required />
-    <input name="amount_${i}" inputmode="decimal" placeholder="Amount" value="${esc(product.amount || "")}" />
+    <input name="rate_${i}" inputmode="decimal" placeholder="Rate, e.g. 32" value="${esc(product.amount || "")}" />
+    ${product.grape_rate ? `<p class="meta">Label rate: ${esc(product.grape_rate)}</p>` : ""}
     <select name="unit_${i}">${units.map((unit) => `<option ${product.unit === unit ? "selected" : ""}>${esc(unit)}</option>`).join("")}</select>
-    <select name="basis_${i}">${bases.map(([id, label]) => `<option value="${id}" ${product.rate_basis === id ? "selected" : ""}>${label}</option>`).join("")}</select>
-    <input name="total_${i}" placeholder="Total applied (fills from the rate)" value="${esc(product.total_applied || "")}" />
-    <div class="pair"><input name="rei_${i}" inputmode="decimal" placeholder="REI hours" value="${esc(product.rei_hours ?? "")}" /><input name="phi_${i}" inputmode="decimal" placeholder="PHI days" value="${esc(product.phi_days ?? "")}" /></div>
+    <select name="basis_${i}">${bases.map(([id, label]) => `<option value="${id}" ${(product.rate_basis || "per_acre") === id ? "selected" : ""}>${label}</option>`).join("")}</select>
+    <p class="meta" id="math-${i}">${esc((rateMath(product, state.sprayDraft || {})).ok ? rateMath(product, state.sprayDraft || {}).line : rateMath(product, state.sprayDraft || {}).message)}</p>
+    <p class="meta">Total applied ${esc(product.total_override ? (product.total_applied || "") : ((rateMath(product, state.sprayDraft || {})).totalText || "—"))}</p>
+    ${product.total_override ? `<input name="total_${i}" placeholder="Total applied" value="${esc(product.total_applied || "")}" />` : `<button class="ghost" type="button" data-act="edit-total" data-line="${i}">Edit total</button>`}
+    <div class="pair">
+      ${/^None on label|^Not on the label/.test(intervalCaption(product, "rei")) ? `<p class="meta">${esc(intervalCaption(product, "rei"))}<input type="hidden" name="rei_${i}" value="${esc(product.rei_hours ?? 0)}" /></p>` : `<input name="rei_${i}" inputmode="decimal" placeholder="REI hours" value="${esc(product.rei_hours ?? "")}" />`}
+      ${/^None on label|^Not on the label/.test(intervalCaption(product, "phi")) ? `<p class="meta">${esc(intervalCaption(product, "phi"))}<input type="hidden" name="phi_${i}" value="${esc(product.phi_days ?? 0)}" /></p>` : `<input name="phi_${i}" inputmode="decimal" placeholder="PHI days" value="${esc(product.phi_days ?? "")}" />`}
+    </div>
     <input name="signal_${i}" placeholder="Signal word" value="${esc(product.signal_word || "")}" />
     <textarea name="ppe_${i}" placeholder="PPE">${esc(product.ppe || "")}</textarea>
     ${product.rei_note ? `<p class="meta">Label REI: ${esc(product.rei_note)}</p>` : ""}
@@ -1089,6 +1124,14 @@ function sprayDetail(state, spray) {
     <p class="meta">${esc(spray.applicator_name || "Applicator not recorded")}${String(spray.az_license || "").trim() ? ` · Lic ${esc(spray.az_license)}` : " · AZ license # is missing"}</p>
     <p class="meta">${esc(spray.spray_date)} ${esc(spray.started_time || "")}${spray.ended_time ? `–${esc(spray.ended_time)}` : ""} · ${esc(spray.site_name || siteLabel(blocks.map((name) => ({ name }))))}</p>
     <p class="meta">${esc(blocks.join(", ") || "No blocks")} · ${esc(spray.total_acres ?? "—")} acres · ${esc(spray.crop || "Wine grapes")}</p>
+    ${mixSheetHtml({
+      site_name: spray.site_name || siteLabel(blocks.map((name) => ({ name }))),
+      total_acres: spray.total_acres,
+      tank_gallons: spray.tank_gallons,
+      tank_count: spray.tank_count,
+      spray_date: spray.spray_date,
+      started_time: spray.started_time,
+    }, lines)}
     ${lines.map((line) => `<section class="panel"><strong>${esc(line.product_name || line.chemical_name)}</strong>
       <p class="meta">${esc(line.active_ingredient || "")}</p>
       <p class="meta">EPA ${esc(line.epa_reg || "—")} · Total applied ${esc(totalApplied(line, spray) || "—")}</p>
@@ -1110,8 +1153,8 @@ function irrigationScreen(state) {
       <input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required />
       <select name="hours"><option value="">Hours</option>${presets.map((n) => `<option value="${n}">${n} hours</option>`).join("")}<option value="other">Other</option></select>
       <input name="hours_other" inputmode="decimal" placeholder="Other hours" />
-      <select name="irrigation_type"><option value="water">Water</option><option value="fertigation">Fertigation</option></select>
-      ${blockChoices({ ...state, sprayDraft: null })}
+      <p class="note">This is water only. Fertigation is logged under Sprays.</p>
+      ${blockChoices(state, state.preBlock ? [state.preBlock] : [])}
       <input name="notes" placeholder="Notes" />
       <button class="big" type="submit">Save irrigation</button>
     </form>

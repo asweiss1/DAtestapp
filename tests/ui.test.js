@@ -352,11 +352,13 @@ test("spray and water show weather, and heat shows on every page", () => {
   assert.match(water, /Cornville station/);
   assert.match(water, /https:\/\/www\.wunderground\.com\/weather\/us\/az\/cornville/);
   assert.match(water, /Heat today: 104°/);
-  assert.match(water, /Save hours/);
+  assert.match(water, /Log irrigation/);
+  assert.doesNotMatch(water, /Save hours/);
 
   const foliar = renderApp(base({ route: "block", param: "b1", tab: "foliar", weather, vineyard }));
   assert.match(foliar, /Now 104°/);
-  assert.match(foliar, /Log pass/);
+  assert.match(foliar, /Log a spray/);
+  assert.doesNotMatch(foliar, /Log pass/);
   assert.match(foliar, /Cornville station/);
 
   const tasks = renderApp(base({ route: "block", param: "b1", tab: "tasks", weather, vineyard }));

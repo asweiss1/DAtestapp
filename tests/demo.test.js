@@ -16,11 +16,13 @@ const BLOCKS = [
   ["DA Vermentino", "Vermentino", 40, null, 7],
   ["DA Counois", "Counois", 40, null, 8],
   ["DA Seyval Blanc", "Seyval Blanc", 40, null, 9],
-  ["HM Petit Sirah", "Petit Sirah", 40, null, 10],
-  ["HM Toraldego", "Teroldego", 40, null, 11],
-  ["HM Syrah 525", "Syrah 525", 40, null, 12],
-  ["HM Syrah 471", "Syrah 471", 40, null, 13],
-  ["HM Grenach", "Grenach", 40, null, 14],
+  ["DA Petite Sirah", "Petite Sirah", 40, null, 10],
+  ["HM Petit Sirah", "Petit Sirah", 40, null, 11],
+  ["HM Toraldego", "Teroldego", 40, null, 12],
+  ["HM Syrah 525", "Syrah 525", 40, null, 13],
+  ["HM Syrah 471", "Syrah 471", 40, null, 14],
+  ["HM Grenach", "Grenach", 40, null, 15],
+  ["General Vineyard Tasks", "", 40, null, 16],
 ];
 
 const TASKS = [
@@ -98,8 +100,12 @@ test("demo catalog is the stored block, task, and area lists", () => {
     BLOCKS,
   );
   assert.deepEqual(
-    catalog.tasks.map((row) => [row.slug, row.label, row.sort_order]),
+    catalog.tasks.filter((row) => !row.block_id).map((row) => [row.slug, row.label, row.sort_order]),
     TASKS,
+  );
+  assert.deepEqual(
+    catalog.tasks.filter((row) => row.block_id).map((row) => row.label),
+    ["Fence work / repair", "Tree and vegetation removal"],
   );
   assert.deepEqual(
     catalog.areas.map((row) => [row.name, row.kind, row.is_system, row.sort_order]),
@@ -130,12 +136,14 @@ test("employee, manager, and developer demo screens list every block and task", 
       assert.ok(place.includes(name), `${role} place picker missing ${name}`);
     }
     assert.ok(place.includes("Non-field work"), `${role} place picker missing area`);
+    const vineTasks = tasks.filter((row) => !row.block_id);
     const taskButtons = taskStep.match(/data-act="pick-task"/g) || [];
-    assert.equal(taskButtons.length, tasks.length, `${role} task picker count`);
+    assert.equal(taskButtons.length, vineTasks.length, `${role} task picker count`);
     for (const [, label] of TASKS) {
       assert.ok(taskStep.includes(`>${label}<`) || taskStep.includes(`>${label}</strong>`), `${role} task picker missing ${label}`);
       assert.ok(block.includes(label), `${role} block tasks tab missing ${label}`);
     }
+    assert.equal(block.includes("Fence work / repair"), false);
     assert.equal(home.includes("Current wage"), false);
     assert.equal(taskStep.includes("Current wage"), false);
     assert.equal(taskStep.includes("$18"), false);

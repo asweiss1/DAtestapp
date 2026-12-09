@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { demoChemicals } from "../js/chemicals.js";
-import { demoApplicators } from "../js/demo.js";
+import { demoApplicators, demoCatalog } from "../js/demo.js";
 import { renderApp } from "../js/ui.js";
 import {
   applyChemical,
   buildReports,
   filterSprays,
+  acreageSum,
+  intervalCaption,
+  mixPlan,
   mixLimits,
   parsePhiDays,
   parseReiHours,
+  rateMath,
   reentryUntil,
+  spraySite,
+  tasksForBlock,
   sprayApplicatorSnapshot,
   sprayBlockIds,
   totalApplied,
@@ -275,6 +281,224 @@ test("a saved spray warns on screen when the AZ license is still blank", () => {
   });
   assert.match(manager, /Elliot Stephens/);
   assert.match(manager, /Holly Howard/);
+});
+
+test("the site and the acres come from the ticked blocks", () => {
+  const tannat = { name: "DA Tannat", acres: 0.52 };
+  const grenach = { name: "HM Grenach", acres: 0.82 };
+  const petite = { name: "DA Petite Sirah", acres: null };
+  assert.equal(spraySite([tannat, grenach]), "DA Ranch: DA Tannat; House Mountain: HM Grenach");
+  const summed = acreageSum([tannat, grenach, petite]);
+  assert.equal(summed.acres, 1.34);
+  assert.deepEqual(summed.missing, ["DA Petite Sirah"]);
+});
+
+test("the rate is multiplied by acres, by tank water, or by tank count", () => {
+  const perAcre = rateMath({ amount: 32, unit: "fl oz", rate_basis: "per_acre" }, { total_acres: 4.2 });
+  assert.equal(perAcre.line, "32 fl oz/acre × 4.2 acres = 134.4 fl oz (1.05 gal)");
+  const perHundred = rateMath({ amount: 2, unit: "fl oz", rate_basis: "per_100_gal" }, { tank_gallons: 100, tank_count: 2 });
+  assert.equal(perHundred.totalQty, 4);
+  assert.equal(perHundred.perTankQty, 2);
+  const perTank = rateMath({ amount: 3, unit: "oz", rate_basis: "per_tank" }, { tank_count: 4 });
+  assert.equal(perTank.totalQty, 12);
+  assert.match(perTank.line, /3 oz\/tank × 4 tanks/);
+  assert.match(rateMath({ amount: 1, unit: "fl oz", rate_basis: "per_100_gal" }, {}).message, /tank size and number of tanks/);
+});
+
+test("the final mix follows the tank-mixing order and keeps the water steps", () => {
+  const steps = mixPlan([
+    { product_name: "Oroboost", formulation: "adjuvant/surfactant" },
+    { product_name: "Rally", formulation: "WSP" },
+    { product_name: "Switch", formulation: "WDG/DF" },
+    { product_name: "Entrust", formulation: "SC/F" },
+    { product_name: "Fanfare", formulation: "EC" },
+    { product_name: "Boost", formulation: "unverified", formulation_unverified: true },
+  ]);
+  assert.deepEqual(steps.filter((step) => step.kind === "product").map((step) => step.text), [
+    "Rally", "Switch", "Entrust", "Fanfare", "Oroboost", "Boost",
+  ]);
+  assert.match(steps[0].text, /1\/2 to 2\/3/);
+  assert.match(steps.at(-1).text, /Top off/);
+  assert.equal(steps.find((step) => step.text === "Boost").unverified, true);
+});
+
+test("every label row has an REI and PHI number, and a blank label is reported", () => {
+  const rows = demoChemicals();
+  assert.ok(rows.every((row) => Number.isFinite(row.rei_hours) && Number.isFinite(row.phi_days)));
+  assert.deepEqual(rows.filter((row) => row.rei_blank || row.phi_blank).map((row) => row.name), ["Boost (ambiguous)"]);
+  const oro = rows.find((row) => row.name === "Oroboost");
+  assert.equal(oro.rei_hours, 0);
+  assert.equal(oro.phi_days, 0);
+  assert.equal(intervalCaption(oro, "rei"), "None on label (adjuvant)");
+  assert.equal(parseReiHours("4 h"), 4);
+  assert.equal(parsePhiDays("0"), 0);
+});
+
+test("a block's foliar tab is history, with a link that pre-ticks that block", () => {
+  const html = renderApp({
+    route: "block",
+    param: tannat,
+    tab: "foliar",
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    data: {
+      blocks: [{ id: tannat, name: "DA Tannat", variety: "Tannat", row_count: 40, sort_order: 1 }],
+      tasks: [],
+      labor: [],
+      passes: [],
+      passTasks: [],
+      areas: [],
+      chemicals: [],
+      sprays: [{
+        id: "old",
+        season_year: 2026,
+        block_id: tannat,
+        kind: "foliar",
+        spray_date: "2026-05-01",
+        chemical_name: "Sulfur",
+        rate: "3 lb",
+        applicator_name: "Holly Howard",
+      }],
+      sprayBlocks: [],
+      sprayProducts: [],
+      watering: [{ id: "w", season_year: 2026, block_id: tannat, log_date: "2026-06-02", hours: 4, irrigation_type: "fertigation", notes: "" }],
+      waterBlocks: [],
+      weeds: [],
+      profiles: [],
+      members: [],
+      quotes: [],
+      facts: [],
+    },
+  });
+  assert.match(html, /Sulfur/);
+  assert.match(html, /Holly Howard/);
+  assert.match(html, /Log a spray/);
+  assert.match(html, new RegExp(`#/spray/new\\?block=${tannat}`));
+  assert.doesNotMatch(html, /id="spray-form"/);
+  assert.doesNotMatch(html, /Log pass/);
+  const water = renderApp({
+    route: "block",
+    param: tannat,
+    tab: "water",
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    data: {
+      blocks: [{ id: tannat, name: "DA Tannat", row_count: 40 }],
+      tasks: [],
+      labor: [],
+      sprays: [],
+      watering: [{ id: "w", season_year: 2026, block_id: tannat, log_date: "2026-06-02", hours: 4, irrigation_type: "fertigation", notes: "" }],
+      waterBlocks: [],
+      weeds: [],
+      quotes: [],
+      facts: [],
+    },
+  });
+  assert.match(water, /Fertigation \(older record\)/);
+  assert.match(water, /Log irrigation/);
+  assert.doesNotMatch(water, /id="add-water"/);
+  assert.doesNotMatch(water, /fertigation"><option|name="irrigation_type"/);
+});
+
+test("General Vineyard Tasks has its own tasks and is outside select-all", () => {
+  const catalog = demoCatalog();
+  const general = catalog.blocks.find((row) => row.name === "General Vineyard Tasks");
+  const vine = catalog.blocks.find((row) => row.name === "DA Tannat");
+  assert.deepEqual(tasksForBlock(catalog.tasks, general.id).map((row) => row.label), [
+    "Fence work / repair",
+    "Tree and vegetation removal",
+  ]);
+  assert.equal(tasksForBlock(catalog.tasks, vine.id).some((row) => row.label === "Leaf pulling"), true);
+  assert.equal(tasksForBlock(catalog.tasks, vine.id).some((row) => row.label === "Fence work / repair"), false);
+  const summed = acreageSum([vine, general]);
+  assert.equal(summed.acres, 0.52);
+  assert.deepEqual(summed.missing, ["General Vineyard Tasks"]);
+  const html = renderApp({
+    route: "irrigation",
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    preBlock: "",
+    data: {
+      blocks: catalog.blocks,
+      tasks: catalog.tasks,
+      labor: [],
+      areas: [],
+      sprays: [],
+      watering: [],
+      weeds: [],
+    },
+  });
+  assert.match(html, /General Vineyard Tasks/);
+  assert.match(html, /Select all DA Ranch/);
+  assert.match(html, /data-ranch="Other"/);
+  assert.doesNotMatch(html, /Select all Other/);
+  assert.doesNotMatch(html, /name="irrigation_type"/);
+  const weeds = renderApp({
+    route: "block",
+    param: vine.id,
+    tab: "weeds",
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    data: {
+      blocks: [vine],
+      tasks: catalog.tasks,
+      labor: [],
+      sprays: [],
+      watering: [],
+      weeds: [],
+      quotes: [],
+      facts: [],
+    },
+  });
+  assert.match(weeds, /Weed Whacking/);
+  const report = buildReports({
+    year: 2026,
+    blocks: [vine],
+    tasks: [{ id: "d2000011-0000-4000-8000-000000000011", label: "Fence work / repair", slug: "fence-work-repair" }],
+    passes: [],
+    rows: [],
+    sprays: [],
+    watering: [],
+    weeds: [{ block_id: vine.id, season_year: 2026, log_date: "2026-06-01", hours: 1, notes: "" }],
+    samples: [],
+    labor: [{ entry_kind: "task", task_id: "d2000011-0000-4000-8000-000000000011", block_id: general.id, user_id: "u", season_year: 2026, work_date: "2026-06-01", hours: 2 }],
+    contractors: [],
+  });
+  assert.match(report.blocks.text, /Weed whacking/);
+  assert.match(report.blocks.csv, /Weed Whacking/);
+  assert.match(report.labor.text, /Fence work \/ repair|2/);
 });
 
 test("foliar and soil PHI lines stay distinct", () => {

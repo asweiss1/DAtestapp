@@ -1,6 +1,6 @@
 # DA Ranch Vineyard App
 
-This is the field app for DA Ranch. It keeps blocks, row work, sprays, water, weeds, harvest samples, equipment service, and hours. Several people can use it. Each person signs in on their own phone.
+This is the field app for DA Ranch. It keeps blocks, row work, sprays, water, weed whacking, harvest samples, equipment service, and hours. Several people can use it. Each person signs in on their own phone.
 
 The vineyard name stays **DA Ranch**. The app on the phone is called **DA Ranch Vineyard App**.
 
@@ -78,7 +78,7 @@ Aaron approves the first crew lead in the app. That manager then sets wages and 
 
 ## January 1
 
-The new year starts fresh on the home screen: row colors, sprays, water, weeds, and samples. Blocks, tasks, and equipment stay. Nothing is deleted. Older seasons are still in **Export**.
+The new year starts fresh on the home screen: row colors, sprays, water, weed whacking, and samples. Blocks, tasks, and equipment stay. Nothing is deleted. Older seasons are still in **Export**.
 
 ## Export
 

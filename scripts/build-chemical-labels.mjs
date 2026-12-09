@@ -66,9 +66,11 @@ const products = parseCsv(text).map((row, index) => {
     resistance_group: row["FRAC/IRAC/HRAC"] || "",
     signal_word: row["Signal word"] || "",
     rei_note: reiNote,
-    rei_hours: parseReiHours(reiNote),
     phi_note: phiNote,
-    phi_days: parsePhiDays(phiNote),
+    phi_days: parsePhiDays(phiNote) ?? 0,
+    rei_hours: parseReiHours(reiNote) ?? 0,
+    rei_blank: parseReiHours(reiNote) == null && !/n\/a|not a pesticide|not required/i.test(reiNote),
+    phi_blank: parsePhiDays(phiNote) == null && !/n\/a|not a pesticide|not required|^none\b|day of harvest|up to harvest/i.test(phiNote),
     grape_rate: row["Grape rate range"] || "",
     season_max: row["Max per season"] || "",
     omri: row.OMRI || "",
@@ -83,6 +85,67 @@ const products = parseCsv(text).map((row, index) => {
     deleted_at: null,
   };
 });
+
+const FORM = {
+  "M-Pede Insecticidal Soap": ["SL/S", true],
+  "Entrust SC": ["SC/F", false],
+  "Regalia Bioprotectant Concentrate": ["SC/F", true],
+  "Suppress Herbicide EC": ["EC", false],
+  "Venom Insecticide (dinotefuran 70 SG)": ["SP", true],
+  "Switch 62.5WG": ["WDG/DF", false],
+  "Acronyx 4 F": ["SC/F", false],
+  "Fusilade DX Herbicide": ["EC", true],
+  "Sonata ASO": ["SC/F", false],
+  "OxiDate 5.0": ["SL/S", true],
+  "Stargus Biofungicide (MBI-110 EP)": ["SC/F", true],
+  "Serenade ASO": ["SC/F", false],
+  "MetaGrow F (fungal-dominant microbe inoculant)": ["fertilizer/nutrient", true],
+  "Elevate 50 WDG": ["WDG/DF", false],
+  "TriTek (Brandt STS Horticultural Crop Pest Oil)": ["oil", false],
+  "Brandt Lime Sulfur": ["sulfur/lime sulfur", false],
+  "FE 20% Ferrous Sulfate (likely Brandt Ferrous Sulfate Crystal)": ["fertilizer/nutrient", false],
+  "Maximo 360 Zinc Sulfate (log says 'Maxim(o) 360')": ["fertilizer/nutrient", false],
+  "Solubor (Boron)": ["fertilizer/nutrient", false],
+  "Oroboost": ["adjuvant/surfactant", false],
+  "Fertibuff (likely Ferti-Buff 0-8-0)": ["water conditioner", false],
+  "Illustria (ProFarm biofertilizer)": ["fertilizer/nutrient", true],
+  "Compost tea": ["fertilizer/nutrient", true],
+  "Boost (ambiguous)": ["unverified", true],
+  "TEP Proven": ["fertilizer/nutrient", true],
+  "Microthiol Disperss": ["WDG/DF", true],
+  "Brandt 20-20-20 Micro": ["fertilizer/nutrient", false],
+  "Alias 4F": ["SC/F", false],
+  "Baythroid XL": ["EC", true],
+  "Delegate WG": ["WDG/DF", false],
+  "Fanfare EC (current EPA name Fanfare II E)": ["EC", false],
+  "Gly Star Plus (glyphosate 41%)": ["SL/S", true],
+  "Honcho Plus (glyphosate 41%)": ["SL/S", true],
+  "Satellite HydroCap (Pendi HydroCap)": ["SC/F", true],
+  "Inspire Super": ["EC", true],
+  "Luna Experience": ["SC/F", true],
+  "Luna Tranquility": ["SC/F", true],
+  "MilStop": ["WP", true],
+  "Movento": ["SC/F", true],
+  "Pristine": ["WDG/DF", true],
+  "Quintec": ["SC/F", true],
+  "Rally 40 WSP": ["WSP", false],
+  "Rhyme": ["SC/F", true],
+  "SuffOil-X": ["oil", false],
+  "Surflan A.S.": ["SC/F", false],
+  "Trellis SC": ["SC/F", false],
+  "Vintre (VINTRE 1e)": ["adjuvant/surfactant", false],
+};
+for (const product of products) {
+  const found = FORM[product.name];
+  if (!found) {
+    console.error(`no formulation for ${product.name}`);
+    process.exit(1);
+  }
+  product.formulation = found[0];
+  product.formulation_unverified = found[1];
+}
+const blanks = products.filter((p) => p.rei_blank || p.phi_blank).map((p) => p.name);
+console.log("blank REI or PHI label text:", blanks.join(", ") || "(none)");
 
 if (products.length !== 47) {
   console.error(`expected 47 products, got ${products.length}`);
@@ -120,6 +183,7 @@ function sqlValue(key, value) {
   if (key === "rei_hours" || key === "phi_days") {
     return value == null || value === "" ? "null" : String(Number(value));
   }
+  if (key === "formulation_unverified") return value ? "true" : "false";
   return sqlText(value);
 }
 
@@ -127,6 +191,7 @@ const columns = [
   "maker", "active_ingredient", "epa_reg", "resistance_group", "signal_word",
   "rei_hours", "phi_days", "rei_note", "phi_note", "grape_rate", "season_max",
   "omri", "ppe", "registration_status", "label_url", "sds_url", "label_source",
+  "formulation", "formulation_unverified",
 ];
 
 const values = products.map((p) => `    (${[
@@ -140,7 +205,7 @@ const update = columns.map((key) => `    ${key} = excluded.${key}`).join(",\n");
 
 writeFileSync(new URL("../supabase/seed-chemical-labels.sql", import.meta.url), `-- NOT APPLIED. Run this only after Aaron approves loading the reviewed labels.
 -- It writes the full 47-row list (DA, Merkin, and both) onto the DA Ranch vineyard.
--- Run supabase/migrations/20261208194500_spray_irrigation.sql first so the columns exist.
+-- Run the spray migration, then supabase/migrations/20261208230000_block_acres.sql, first.
 -- This does not remove the older generic chemical rows already in the app.
 
 insert into public.chemicals (

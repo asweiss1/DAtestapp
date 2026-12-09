@@ -13,9 +13,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC NC; IRAC UN (label heading)",
     "signal_word": "WARNING",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "0 days (label: may be applied up to harvest)",
     "phi_days": 0,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Stand-alone 1-2% v/v (1.5-2% for powdery mildew); tank-mix 0.25-2% v/v; past veraison 0.25-0.50% v/v; max 75 gal water/A on table grapes after berries 6-7 mm",
     "season_max": "Not stated in grape section",
     "omri": "Yes (Allowed with Restrictions, per Gowan/OMRI cert)",
@@ -27,7 +29,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 10,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SL/S",
+    "formulation_unverified": true
   },
   {
     "id": "c4000002-0000-4000-8000-000000000002",
@@ -39,9 +43,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 5",
     "signal_word": "",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "7 days (grape subgroup 13-07F; changed from 5 to 7 days Nov 2024)",
     "phi_days": 7,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "4-8 fl oz/A (grape berry moth, leafrollers, thrips, cutworms, etc.)",
     "season_max": "29 fl oz/A per crop (0.45 lb ai) all methods; max 4 applications per calendar year; min 7 days between",
     "omri": "Yes (per Corteva/OMRI)",
@@ -53,7 +59,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 20,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": false
   },
   {
     "id": "c4000003-0000-4000-8000-000000000003",
@@ -65,9 +73,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC P 05 (per manufacturer; not shown in label text I read)",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "0 days",
     "phi_days": 0,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "NOT CONFIRMED: grape per-acre rate not isolated from the 69-page master label (see p.21, Berries and Small Fruit). Label: apply preventatively on 7-14 day intervals; keep adjuvant/carrier volume from causing runoff drip on grape clusters; do not exceed 1% v/v on sensitive varieties.",
     "season_max": "Not found",
     "omri": "Yes (per Marrone)",
@@ -79,7 +89,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 30,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000004-0000-4000-8000-000000000004",
@@ -91,9 +103,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "HRAC not assigned (fatty-acid contact burndown)",
     "signal_word": "WARNING",
     "rei_note": "24 hours",
-    "rei_hours": 24,
     "phi_note": "None (label: up to and including day of harvest; apply at least 48 h before harvest for full burndown)",
     "phi_days": 0,
+    "rei_hours": 24,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "3% v/v for annual weeds under 4-6 in; 6% v/v for perennials/larger weeds; higher end for suckers",
     "season_max": "Not found",
     "omri": "Yes (per Westbridge/OMRI retailer listings)",
@@ -105,7 +119,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 40,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "EC",
+    "formulation_unverified": false
   },
   {
     "id": "c4000005-0000-4000-8000-000000000005",
@@ -117,9 +133,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 4A",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "Foliar: 1 day. Soil/drip: 28 days.",
     "phi_days": 28,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Foliar 1-3 oz/A (not more often than every 14 days); soil/drip 5-7.5 oz/A (one soil application per season)",
     "season_max": "Foliar max 6 oz/A per season; soil 7.5 oz/A (one application); never more than 12 oz/A total per season, any method",
     "omri": "No",
@@ -131,7 +149,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 50,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SP",
+    "formulation_unverified": true
   },
   {
     "id": "c4000006-0000-4000-8000-000000000006",
@@ -143,9 +163,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 9 + 12",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "7 days",
     "phi_days": 7,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "11-14 oz/A (botrytis, sour rot); min 21 days between applications",
     "season_max": "4 applications/yr; max 56 oz/A/yr; max 2 air applications; 1.4 lb ai cyprodinil and 0.9 lb ai fludioxonil per A per year (all products)",
     "omri": "No",
@@ -157,7 +179,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 60,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "WDG/DF",
+    "formulation_unverified": false
   },
   {
     "id": "c4000007-0000-4000-8000-000000000007",
@@ -169,9 +193,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 4A",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "Soil: 30 days. Foliar: 0 days.",
     "phi_days": 30,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Soil 8-16 fl oz/A (12-16 for suppression). Foliar 1.2-1.6 fl oz/A (ground only, min 14 days between)",
     "season_max": "Soil max 16 fl oz/A/yr (0.5 lb ai); foliar max 3.2 fl oz/A/yr (0.1 lb ai)",
     "omri": "No",
@@ -183,7 +209,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 70,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": false
   },
   {
     "id": "c4000008-0000-4000-8000-000000000008",
@@ -195,9 +223,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "HRAC 1 (A)",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "50 days",
     "phi_days": 50,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "6-24 fl oz/A on actively growing grasses (broadcast, directed or spot)",
     "season_max": "24 fl oz/A single; 72 fl oz/A/yr; max 3 applications/yr; min 14 days between",
     "omri": "No",
@@ -209,7 +239,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 80,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "EC",
+    "formulation_unverified": true
   },
   {
     "id": "c4000009-0000-4000-8000-000000000009",
@@ -221,9 +253,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC BM 02 (formerly 44) - not shown in label text I read",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "0 days (label: up to day of harvest)",
     "phi_days": 0,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "2-4 qt/A; repeat on 7-14 day intervals; apply through harvest",
     "season_max": "Not found",
     "omri": "Yes (per Bayer)",
@@ -235,7 +269,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 90,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": false
   },
   {
     "id": "c4000010-0000-4000-8000-000000000010",
@@ -247,9 +283,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "Not assigned (oxidizer)",
     "signal_word": "DANGER",
     "rei_note": "1 hour stated for enclosed spaces (greenhouses); outdoor/vineyard REI not found in label text",
-    "rei_hours": 1,
     "phi_note": "0 days (up to and including day of harvest)",
     "phi_days": 0,
+    "rei_hours": 1,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "1:500 to 1:100 dilution; preventative 1:500 every 5-10 days; curative 1:256 every 3-10 days",
     "season_max": "Not found",
     "omri": "Yes (per BioSafe)",
@@ -261,7 +299,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 100,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SL/S",
+    "formulation_unverified": true
   },
   {
     "id": "c4000011-0000-4000-8000-000000000011",
@@ -273,9 +313,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC BM 02 (per Aaron's photo)",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "0 days (label statement found; grape section not isolated)",
     "phi_days": 0,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Pruning wounds: 1-4 qt per 100 gal water per acre, directed spray within 24 h of pruning; repeat about 2 weeks later",
     "season_max": "Not found",
     "omri": "Yes (per Aaron's photo)",
@@ -287,7 +329,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 110,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000012-0000-4000-8000-000000000012",
@@ -299,9 +343,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC BM 02 (label also says Group 44)",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "0 days (label: up to day of harvest); not re-verified in text",
     "phi_days": 0,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "2-4 qt/A foliar (1-4 qt/A when tank-mixed); soil 2-4 qt/A",
     "season_max": "Not found",
     "omri": "Yes (per Aaron's photo)",
@@ -313,7 +359,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 120,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": false
   },
   {
     "id": "c4000013-0000-4000-8000-000000000013",
@@ -325,9 +373,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Not required",
     "rei_note": "n/a (not a pesticide; no federal REI)",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Not looked up",
     "season_max": "",
     "omri": "NOP/CDFA OIM registered (per photo); OMRI not checked",
@@ -339,7 +389,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 130,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": true
   },
   {
     "id": "c4000014-0000-4000-8000-000000000014",
@@ -351,9 +403,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 17",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "0 days (up to day of harvest)",
     "phi_days": 0,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "1.0 lb/A (0.5 lb ai); early bloom, bunch pre-closure, veraison, up to harvest; min 50 gal water by ground",
     "season_max": "Max 3 lb/A (1.5 lb ai) per season (Agrian copy); no more than 2 consecutive applications",
     "omri": "No",
@@ -365,7 +419,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 140,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "WDG/DF",
+    "formulation_unverified": false
   },
   {
     "id": "c4000015-0000-4000-8000-000000000015",
@@ -377,9 +433,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC NC",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "0 days (label: can be applied up to day of harvest)",
     "phi_days": 0,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "1-2 gal per 100 gal water, as needed",
     "season_max": "Not found",
     "omri": "Yes (per Aaron's photo)",
@@ -391,7 +449,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 150,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "oil",
+    "formulation_unverified": false
   },
   {
     "id": "c4000016-0000-4000-8000-000000000016",
@@ -403,9 +463,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC M2; IRAC UN",
     "signal_word": "DANGER (corrosive)",
     "rei_note": "48 hours",
-    "rei_hours": 48,
     "phi_note": "0 days (label: pre-harvest interval 0 days)",
     "phi_days": 0,
+    "rei_hours": 48,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Dormant phomopsis: 15-20 gal/A; dormant powdery mildew/mealybug: 4-10 gal/A",
     "season_max": "Max 20 gal/A per application; max 66 gal/A per year; do not apply after 5 am or above 85 F",
     "omri": "Yes (per Aaron's photo)",
@@ -417,7 +479,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 160,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "sulfur/lime sulfur",
+    "formulation_unverified": false
   },
   {
     "id": "c4000017-0000-4000-8000-000000000017",
@@ -429,9 +493,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Not required",
     "rei_note": "n/a (not a pesticide)",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Not on the product label; commonly 2.5% solution for foliar iron (verify with agronomist)",
     "season_max": "",
     "omri": "Brandt lists it for organic use (check OMRI)",
@@ -443,7 +509,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 170,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": false
   },
   {
     "id": "c4000018-0000-4000-8000-000000000018",
@@ -455,9 +523,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Not required",
     "rei_note": "n/a (not a pesticide)",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Retailers list 2-5 lb/A foliar; not a label rate",
     "season_max": "",
     "omri": "Retailers list OMRI; not confirmed",
@@ -469,7 +539,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 180,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": false
   },
   {
     "id": "c4000019-0000-4000-8000-000000000019",
@@ -481,9 +553,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Not required",
     "rei_note": "n/a (not a pesticide)",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Not looked up",
     "season_max": "",
     "omri": "Not looked up",
@@ -495,7 +569,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 190,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": false
   },
   {
     "id": "c4000020-0000-4000-8000-000000000020",
@@ -507,9 +583,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Check label",
     "rei_note": "n/a",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "See label",
     "season_max": "",
     "omri": "OMRI listed when tank-mixed with organic pesticides (per web)",
@@ -521,7 +599,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 200,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "adjuvant/surfactant",
+    "formulation_unverified": false
   },
   {
     "id": "c4000021-0000-4000-8000-000000000021",
@@ -533,9 +613,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Not required",
     "rei_note": "n/a",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "1/2 to 2 qt per 100 gal to reach about pH 6.3-7.0 (per web)",
     "season_max": "",
     "omri": "Not looked up",
@@ -547,7 +629,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 210,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "water conditioner",
+    "formulation_unverified": false
   },
   {
     "id": "c4000022-0000-4000-8000-000000000022",
@@ -559,9 +643,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Not required",
     "rei_note": "n/a",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Maker: 16 oz/A foliar at pre-bloom, fruit set, veraison (per web)",
     "season_max": "",
     "omri": "Not looked up",
@@ -573,7 +659,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 220,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": true
   },
   {
     "id": "c4000023-0000-4000-8000-000000000023",
@@ -585,9 +673,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "n/a",
     "rei_note": "n/a",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "n/a",
     "season_max": "",
     "omri": "n/a",
@@ -599,7 +689,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 230,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": true
   },
   {
     "id": "c4000024-0000-4000-8000-000000000024",
@@ -611,9 +703,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "",
     "signal_word": "",
     "rei_note": "",
-    "rei_hours": null,
     "phi_note": "",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": true,
+    "phi_blank": true,
     "grape_rate": "",
     "season_max": "",
     "omri": "",
@@ -625,7 +719,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 240,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "unverified",
+    "formulation_unverified": true
   },
   {
     "id": "c4000025-0000-4000-8000-000000000025",
@@ -637,9 +733,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Not required",
     "rei_note": "n/a",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Maker: 1 gal/A per application; 3-5 gal/A per season (per web)",
     "season_max": "",
     "omri": "Not looked up",
@@ -651,7 +749,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 250,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": true
   },
   {
     "id": "c4000026-0000-4000-8000-000000000026",
@@ -663,9 +763,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC M2",
     "signal_word": "CAUTION",
     "rei_note": "24 hours",
-    "rei_hours": 24,
     "phi_note": "None stated on the 2024 grape table (2016 Agrian copy: 0 days)",
     "phi_days": 0,
+    "rei_hours": 24,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "3-10 lb/A; retreat every 7-14 days",
     "season_max": "10 lb/A per application; 49 lb/A per year; up to 16 applications at lowest rate",
     "omri": "Yes (UPL lists OMRI)",
@@ -677,7 +779,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 260,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "WDG/DF",
+    "formulation_unverified": true
   },
   {
     "id": "c4000027-0000-4000-8000-000000000027",
@@ -689,9 +793,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "Check label",
     "rei_note": "n/a",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Label foliar: 5-10 lb/A for vines/berries (per web summary of label)",
     "season_max": "",
     "omri": "No",
@@ -703,7 +809,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 270,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "fertilizer/nutrient",
+    "formulation_unverified": false
   },
   {
     "id": "c4000028-0000-4000-8000-000000000028",
@@ -715,9 +823,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 4A",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "30 days (soil); 0 days foliar on current label",
     "phi_days": 30,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Merkin copy: 12-16 fl oz/A (Pierce's disease vectors). Current label: soil 8-16 fl oz/A, foliar 1.2-1.6 fl oz/A",
     "season_max": "Merkin copy: 16 fl oz/A. Current label soil max 16 fl oz/A/yr",
     "omri": "No",
@@ -729,7 +839,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 280,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": false
   },
   {
     "id": "c4000029-0000-4000-8000-000000000029",
@@ -741,9 +853,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 3A",
     "signal_word": "WARNING",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "3 days",
     "phi_days": 3,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "1.6-3.2 fl oz/A (glassy-winged sharpshooter)",
     "season_max": "12.8 fl oz/A; min 14 days between",
     "omri": "No",
@@ -755,7 +869,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 290,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "EC",
+    "formulation_unverified": true
   },
   {
     "id": "c4000030-0000-4000-8000-000000000030",
@@ -767,9 +883,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 5",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "7 days",
     "phi_days": 7,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "3-5 oz/A (grape leaf skeletonizer, thrips)",
     "season_max": "19.5 oz/A per season; max 5 applications; min 4 days between",
     "omri": "No",
@@ -781,7 +899,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 300,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "WDG/DF",
+    "formulation_unverified": false
   },
   {
     "id": "c4000031-0000-4000-8000-000000000031",
@@ -793,9 +913,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 3A",
     "signal_word": "WARNING",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "30 days",
     "phi_days": 30,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "6.4 fl oz/A (glassy-winged sharpshooter)",
     "season_max": "6.4 fl oz/A per season",
     "omri": "No",
@@ -807,7 +929,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 310,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "EC",
+    "formulation_unverified": false
   },
   {
     "id": "c4000032-0000-4000-8000-000000000032",
@@ -819,9 +943,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "HRAC 9",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "14 days",
     "phi_days": 14,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "0.5-3 qt/A (wine grapes, Merkin copy)",
     "season_max": "10.6 qt/A per year (Merkin copy)",
     "omri": "No",
@@ -833,7 +959,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 320,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SL/S",
+    "formulation_unverified": true
   },
   {
     "id": "c4000033-0000-4000-8000-000000000033",
@@ -845,9 +973,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "HRAC 9",
     "signal_word": "WARNING",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "14 days",
     "phi_days": 14,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "2-48 fl oz/A (wine grapes, Merkin copy)",
     "season_max": "10.6 qt/A per year (Merkin copy)",
     "omri": "No",
@@ -859,7 +989,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 330,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SL/S",
+    "formulation_unverified": true
   },
   {
     "id": "c4000034-0000-4000-8000-000000000034",
@@ -871,9 +1003,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "HRAC 3",
     "signal_word": "CAUTION",
     "rei_note": "24 hours",
-    "rei_hours": 24,
     "phi_note": "90 days",
     "phi_days": 90,
+    "rei_hours": 24,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Merkin copy: up to 12.6 pt/A",
     "season_max": "6.3 qt/A; min 30 days between",
     "omri": "No",
@@ -885,7 +1019,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 340,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000035-0000-4000-8000-000000000035",
@@ -897,9 +1033,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 3 + 9",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "14 days",
     "phi_days": 14,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "16-20 fl oz/A (botrytis, powdery mildew)",
     "season_max": "80 fl oz/A per season; min 10 days",
     "omri": "No",
@@ -911,7 +1049,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 350,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "EC",
+    "formulation_unverified": true
   },
   {
     "id": "c4000036-0000-4000-8000-000000000036",
@@ -923,9 +1063,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 7 + 3",
     "signal_word": "CAUTION",
     "rei_note": "12 hours (5 days for cane tying/turning/girdling on grapes)",
-    "rei_hours": 120,
     "phi_note": "14 days",
     "phi_days": 14,
+    "rei_hours": 120,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "8-8.6 fl oz/A (black rot, powdery mildew, sour rot)",
     "season_max": "34 fl oz/A per year; min 12 days",
     "omri": "No",
@@ -937,7 +1079,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 360,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000037-0000-4000-8000-000000000037",
@@ -949,9 +1093,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 7 + 9",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "14 days (label amendment reverted PHI from 45 to 14 days)",
     "phi_days": 14,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "14-27 fl oz/A (powdery mildew, gray mold/botrytis)",
     "season_max": "54.7 fl oz/A per year (general restriction); 4 applications at 12 fl oz/A",
     "omri": "No",
@@ -963,7 +1109,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 370,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000038-0000-4000-8000-000000000038",
@@ -975,9 +1123,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC NC",
     "signal_word": "CAUTION",
     "rei_note": "1 hour",
-    "rei_hours": 1,
     "phi_note": "0 days",
     "phi_days": 0,
+    "rei_hours": 1,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "0.38-5 lb per 10,000 sq ft listed on Merkin copy (grape powdery mildew); check per-acre rate on label",
     "season_max": "No maximum stated",
     "omri": "Yes (per BioWorks; confirm)",
@@ -989,7 +1139,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 380,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "WP",
+    "formulation_unverified": true
   },
   {
     "id": "c4000039-0000-4000-8000-000000000039",
@@ -1001,9 +1153,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "IRAC 23",
     "signal_word": "CAUTION",
     "rei_note": "24 hours",
-    "rei_hours": 24,
     "phi_note": "7 days",
     "phi_days": 7,
+    "rei_hours": 24,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "6-8 fl oz/A (mealybugs, phylloxera, nematodes suppression)",
     "season_max": "12.5 fl oz/A per year; min 30 days between",
     "omri": "No",
@@ -1015,7 +1169,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 390,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000040-0000-4000-8000-000000000040",
@@ -1027,9 +1183,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 11 + 7",
     "signal_word": "CAUTION",
     "rei_note": "12 hours (5 days for cane tying/leaf pulling on grapes)",
-    "rei_hours": 120,
     "phi_note": "14 days",
     "phi_days": 14,
+    "rei_hours": 120,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "8-12.5 oz/A (powdery mildew, black rot, sour rot)",
     "season_max": "69 oz/A per year; max 5 applications of group 7 or 11 per year; min 10 days",
     "omri": "No",
@@ -1041,7 +1199,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 400,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "WDG/DF",
+    "formulation_unverified": true
   },
   {
     "id": "c4000041-0000-4000-8000-000000000041",
@@ -1053,9 +1213,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 13",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "21 days (current label); Merkin copy said 14 days",
     "phi_days": 21,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "3-6.6 fl oz/A",
     "season_max": "33 fl oz/A per year; max 5 applications; 14 days between at 4 fl oz, 21 days at 6.6 fl oz; no more than 2 sequential",
     "omri": "No",
@@ -1067,7 +1229,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 410,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000042-0000-4000-8000-000000000042",
@@ -1079,9 +1243,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 3",
     "signal_word": "CAUTION",
     "rei_note": "24 hours",
-    "rei_hours": 24,
     "phi_note": "14 days",
     "phi_days": 14,
+    "rei_hours": 24,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "3-5 oz/A (black rot, powdery mildew)",
     "season_max": "1.5 lb/A per season (Merkin copy)",
     "omri": "No",
@@ -1093,7 +1259,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 420,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "WSP",
+    "formulation_unverified": false
   },
   {
     "id": "c4000043-0000-4000-8000-000000000043",
@@ -1105,9 +1273,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC 3",
     "signal_word": "WARNING",
     "rei_note": "5 days (grape wine, Merkin copy); other crops 12 hours",
-    "rei_hours": 120,
     "phi_note": "14 days",
     "phi_days": 14,
+    "rei_hours": 120,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "4-5 fl oz/A (powdery mildew)",
     "season_max": "30 fl oz/A per season; max 6 applications; min 14 days",
     "omri": "No",
@@ -1119,7 +1289,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 430,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": true
   },
   {
     "id": "c4000044-0000-4000-8000-000000000044",
@@ -1131,9 +1303,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "FRAC NC",
     "signal_word": "CAUTION",
     "rei_note": "4 hours",
-    "rei_hours": 4,
     "phi_note": "0 days",
     "phi_days": 0,
+    "rei_hours": 4,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "1-2 gal per 100 gal (powdery mildew)",
     "season_max": "No maximum stated",
     "omri": "Yes (per BioWorks; confirm)",
@@ -1145,7 +1319,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 440,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "oil",
+    "formulation_unverified": false
   },
   {
     "id": "c4000045-0000-4000-8000-000000000045",
@@ -1157,9 +1333,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "HRAC 3",
     "signal_word": "CAUTION",
     "rei_note": "24 hours",
-    "rei_hours": 24,
     "phi_note": "0 days (Merkin copy)",
     "phi_days": 0,
+    "rei_hours": 24,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "2-6 qt/A",
     "season_max": "12 qt/A per year; 75 days between",
     "omri": "No",
@@ -1171,7 +1349,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 450,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": false
   },
   {
     "id": "c4000046-0000-4000-8000-000000000046",
@@ -1183,9 +1363,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "HRAC 21",
     "signal_word": "CAUTION",
     "rei_note": "12 hours",
-    "rei_hours": 12,
     "phi_note": "60 days",
     "phi_days": 60,
+    "rei_hours": 12,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "31 fl oz/A (one rate)",
     "season_max": "31 fl oz/A; max 2 applications",
     "omri": "No",
@@ -1197,7 +1379,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 460,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "SC/F",
+    "formulation_unverified": false
   },
   {
     "id": "c4000047-0000-4000-8000-000000000047",
@@ -1209,9 +1393,11 @@ export const LABEL_CHEMICALS = [
     "resistance_group": "n/a",
     "signal_word": "WARNING (precautionary, per label)",
     "rei_note": "n/a",
-    "rei_hours": null,
     "phi_note": "n/a",
-    "phi_days": null,
+    "phi_days": 0,
+    "rei_hours": 0,
+    "rei_blank": false,
+    "phi_blank": false,
     "grape_rate": "Vines in season: 16-64 fl oz/A at no more than 0.3% v/v; dormant: 1-3 qt/A",
     "season_max": "Not table grapes during fruit stage without consulting Oro Agri; do not apply 32-64 fl oz in hot weather (>90 F)",
     "omri": "Not stated",
@@ -1223,7 +1409,9 @@ export const LABEL_CHEMICALS = [
     "sort_order": 470,
     "is_system": true,
     "archived": false,
-    "deleted_at": null
+    "deleted_at": null,
+    "formulation": "adjuvant/surfactant",
+    "formulation_unverified": false
   }
 ];
 

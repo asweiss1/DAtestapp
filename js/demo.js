@@ -6,20 +6,22 @@
 // session cannot point at a live row. The demo never reads or writes the database.
 
 const DEMO_BLOCKS = [
-  { id: "d1000001-0000-4000-8000-000000000001", name: "DA Tannat", variety: "Tannat", row_count: 40, plant_count: null, sort_order: 1, archived: false, deleted_at: null },
-  { id: "d1000002-0000-4000-8000-000000000002", name: "DA Cabernet", variety: "Cabernet", row_count: 40, plant_count: null, sort_order: 2, archived: false, deleted_at: null },
-  { id: "d1000003-0000-4000-8000-000000000003", name: "DA Tempranillo", variety: "Tempranillo", row_count: 40, plant_count: null, sort_order: 3, archived: false, deleted_at: null },
-  { id: "d1000004-0000-4000-8000-000000000004", name: "DA Malvasia", variety: "Malvasia Bianca", row_count: 40, plant_count: null, sort_order: 4, archived: false, deleted_at: null },
-  { id: "d1000005-0000-4000-8000-000000000005", name: "DA Greco de Tuffo", variety: "Greco de Tuffo", row_count: 40, plant_count: null, sort_order: 5, archived: false, deleted_at: null },
-  { id: "d1000006-0000-4000-8000-000000000006", name: "DA Syrah", variety: "Syrah", row_count: 40, plant_count: null, sort_order: 6, archived: false, deleted_at: null },
-  { id: "d1000007-0000-4000-8000-000000000007", name: "DA Vermentino", variety: "Vermentino", row_count: 40, plant_count: null, sort_order: 7, archived: false, deleted_at: null },
-  { id: "d1000008-0000-4000-8000-000000000008", name: "DA Counois", variety: "Counois", row_count: 40, plant_count: null, sort_order: 8, archived: false, deleted_at: null },
-  { id: "d1000009-0000-4000-8000-000000000009", name: "DA Seyval Blanc", variety: "Seyval Blanc", row_count: 40, plant_count: null, sort_order: 9, archived: false, deleted_at: null },
-  { id: "d1000010-0000-4000-8000-000000000010", name: "HM Petit Sirah", variety: "Petit Sirah", row_count: 40, plant_count: null, sort_order: 10, archived: false, deleted_at: null },
-  { id: "d1000011-0000-4000-8000-000000000011", name: "HM Toraldego", variety: "Teroldego", row_count: 40, plant_count: null, sort_order: 11, archived: false, deleted_at: null },
-  { id: "d1000012-0000-4000-8000-000000000012", name: "HM Syrah 525", variety: "Syrah 525", row_count: 40, plant_count: null, sort_order: 12, archived: false, deleted_at: null },
-  { id: "d1000013-0000-4000-8000-000000000013", name: "HM Syrah 471", variety: "Syrah 471", row_count: 40, plant_count: null, sort_order: 13, archived: false, deleted_at: null },
-  { id: "d1000014-0000-4000-8000-000000000014", name: "HM Grenach", variety: "Grenach", row_count: 40, plant_count: null, sort_order: 14, archived: false, deleted_at: null },
+  { id: "d1000001-0000-4000-8000-000000000001", name: "DA Tannat", variety: "Tannat", row_count: 40, plant_count: null, acres: 0.52, acres_estimated: true, sort_order: 1, archived: false, deleted_at: null },
+  { id: "d1000002-0000-4000-8000-000000000002", name: "DA Cabernet", variety: "Cabernet", row_count: 40, plant_count: null, acres: 0.93, acres_estimated: true, sort_order: 2, archived: false, deleted_at: null },
+  { id: "d1000003-0000-4000-8000-000000000003", name: "DA Tempranillo", variety: "Tempranillo", row_count: 40, plant_count: null, acres: 0.75, acres_estimated: true, sort_order: 3, archived: false, deleted_at: null },
+  { id: "d1000004-0000-4000-8000-000000000004", name: "DA Malvasia", variety: "Malvasia Bianca", row_count: 40, plant_count: null, acres: 0.32, acres_estimated: true, sort_order: 4, archived: false, deleted_at: null },
+  { id: "d1000005-0000-4000-8000-000000000005", name: "DA Greco de Tuffo", variety: "Greco de Tuffo", row_count: 40, plant_count: null, acres: 1.06, acres_estimated: true, sort_order: 5, archived: false, deleted_at: null },
+  { id: "d1000006-0000-4000-8000-000000000006", name: "DA Syrah", variety: "Syrah", row_count: 40, plant_count: null, acres: 1.75, acres_estimated: true, sort_order: 6, archived: false, deleted_at: null },
+  { id: "d1000007-0000-4000-8000-000000000007", name: "DA Vermentino", variety: "Vermentino", row_count: 40, plant_count: null, acres: 0.88, acres_estimated: true, sort_order: 7, archived: false, deleted_at: null },
+  { id: "d1000008-0000-4000-8000-000000000008", name: "DA Counois", variety: "Counois", row_count: 40, plant_count: null, acres: 0.53, acres_estimated: true, sort_order: 8, archived: false, deleted_at: null },
+  { id: "d1000009-0000-4000-8000-000000000009", name: "DA Seyval Blanc", variety: "Seyval Blanc", row_count: 40, plant_count: null, acres: 1.39, acres_estimated: true, sort_order: 9, archived: false, deleted_at: null },
+  { id: "d1000015-0000-4000-8000-000000000015", name: "DA Petite Sirah", variety: "Petite Sirah", row_count: 40, plant_count: null, acres: null, acres_estimated: false, sort_order: 10, archived: false, deleted_at: null },
+  { id: "d1000010-0000-4000-8000-000000000010", name: "HM Petit Sirah", variety: "Petit Sirah", row_count: 40, plant_count: null, acres: 3.12, acres_estimated: true, sort_order: 11, archived: false, deleted_at: null },
+  { id: "d1000011-0000-4000-8000-000000000011", name: "HM Toraldego", variety: "Teroldego", row_count: 40, plant_count: null, acres: 0.58, acres_estimated: true, sort_order: 12, archived: false, deleted_at: null },
+  { id: "d1000012-0000-4000-8000-000000000012", name: "HM Syrah 525", variety: "Syrah 525", row_count: 40, plant_count: null, acres: 1.78, acres_estimated: true, sort_order: 13, archived: false, deleted_at: null },
+  { id: "d1000013-0000-4000-8000-000000000013", name: "HM Syrah 471", variety: "Syrah 471", row_count: 40, plant_count: null, acres: 0.98, acres_estimated: true, sort_order: 14, archived: false, deleted_at: null },
+  { id: "d1000014-0000-4000-8000-000000000014", name: "HM Grenach", variety: "Grenach", row_count: 40, plant_count: null, acres: 0.82, acres_estimated: true, sort_order: 15, archived: false, deleted_at: null },
+  { id: "d1000016-0000-4000-8000-000000000016", name: "General Vineyard Tasks", variety: "", row_count: 40, plant_count: null, acres: null, acres_estimated: false, sort_order: 16, archived: false, deleted_at: null },
 ];
 
 const DEMO_TASKS = [
@@ -32,7 +34,9 @@ const DEMO_TASKS = [
   { id: "d2000007-0000-4000-8000-000000000007", slug: "rot-removal", label: "Rot removal", sort_order: 7, archived: false, deleted_at: null },
   { id: "d2000008-0000-4000-8000-000000000008", slug: "bird-nets-up", label: "Bird nets up", sort_order: 8, archived: false, deleted_at: null },
   { id: "d2000009-0000-4000-8000-000000000009", slug: "bird-nets-removed", label: "Bird nets removed", sort_order: 9, archived: false, deleted_at: null },
-  { id: "d2000010-0000-4000-8000-000000000010", slug: "harvest", label: "Harvest", sort_order: 10, archived: false, deleted_at: null },
+  { id: "d2000010-0000-4000-8000-000000000010", slug: "harvest", label: "Harvest", sort_order: 10, block_id: null, archived: false, deleted_at: null },
+  { id: "d2000011-0000-4000-8000-000000000011", slug: "fence-work-repair", label: "Fence work / repair", sort_order: 11, block_id: "d1000016-0000-4000-8000-000000000016", archived: false, deleted_at: null },
+  { id: "d2000012-0000-4000-8000-000000000012", slug: "tree-and-vegetation-removal", label: "Tree and vegetation removal", sort_order: 12, block_id: "d1000016-0000-4000-8000-000000000016", archived: false, deleted_at: null },
 ];
 
 const DEMO_AREAS = [

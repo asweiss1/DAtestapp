@@ -48,9 +48,11 @@ import {
   vineyardToday,
   zonedParts,
   addHours,
+  acreageSum,
   applyChemical,
-  siteLabel,
+  blockHasOwnTasks,
   sprayApplicatorSnapshot,
+  spraySite,
   validateSpray,
 } from "./logic.js";
 import { machineQuery, needsModel, partSearchUrl, pushPartRecent } from "./parts.js";
@@ -187,7 +189,7 @@ function applyTheme(id) {
 function userIsTyping() {
   const active = document.activeElement;
   const root = document.getElementById("app");
-  return Boolean(active && root?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+  return Boolean(active && root?.contains(active) && active.type !== "checkbox" && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
 }
 
 function refreshReports() {
@@ -235,7 +237,7 @@ function paint() {
 }
 
 function blankToNull(record) {
-  const nullable = /(_id|_at)$|^(photo_path|plant_count|hours|row_start|row_end|row_status|close_reason|year|rei_hours|phi_days|total_acres|tank_gallons|tank_count|license_expires)$/;
+  const nullable = /(_id|_at)$|^(photo_path|plant_count|hours|acres|row_start|row_end|row_status|close_reason|year|rei_hours|phi_days|total_acres|tank_gallons|tank_count|license_expires)$/;
   for (const key of Object.keys(record)) {
     if (record[key] === "" && nullable.test(key) && key !== "client_id") record[key] = null;
   }
@@ -717,15 +719,17 @@ function pickWork(kind, id) {
   else beginJob(next);
 }
 
-function addTask(label) {
+function addTask(label, blockId) {
   const text = String(label || "").trim();
   if (!text) return;
   let slug = slugify(text);
   if (state.data.tasks.some((t) => t.slug === slug)) slug = `${slug}-${crypto.randomUUID().slice(0, 4)}`;
   const sort = state.data.tasks.reduce((max, t) => Math.max(max, Number(t.sort_order) || 0), 0) + 1;
+  const own = blockId && blockHasOwnTasks(state.data.tasks, blockId);
   save("tasks", {
     id: crypto.randomUUID(),
     vineyard_id: state.vineyard.id,
+    block_id: own ? blockId : null,
     slug,
     label: text.slice(0, 80),
     sort_order: sort,
@@ -846,8 +850,9 @@ function parseHash() {
   if (head === "task" && parts[2]) return { route: "task", param: `${parts[1]}/${parts[2]}`, editId: null };
   if (head === "parts") return { route: "parts", param: parts[1] || "", editId: null };
   if (head === "learn" && parts[1]) return { route: "learn", param: parts[1], editId: null };
-  if (head === "spray" && parts[1]) return { route: "spray", param: parts[1], editId: null };
-  const known = ["work", "finish", "export", "more", "hours", "manual", "crew", "passes", "setup", "contractors", "maintenance", "settings", "bug", "bugs", "managers", "sprays", "irrigation"];
+  if (head === "spray" && parts[1]) return { route: "spray", param: parts[1], editId: null, blockId: query.get("block") };
+  if (head === "irrigation") return { route: "irrigation", param: "", editId: null, blockId: query.get("block") };
+  const known = ["work", "finish", "export", "more", "hours", "manual", "crew", "passes", "setup", "contractors", "maintenance", "settings", "bug", "bugs", "managers", "sprays"];
   if (!parts.length) return { route: "home", param: "", editId: null };
   if (known.includes(head)) return { route: head, param: "", editId: head === "manual" ? query.get("edit") : null };
   return { route: "home", param: "", editId: null };
@@ -858,9 +863,11 @@ function applyRoute() {
   if (parsed.route === "work" && state.route !== "work") state.flow = { step: "place", crew: {} };
   if (parsed.route === "spray" && parsed.param === "new" && (state.route !== "spray" || state.param !== "new")) {
     state.sprayDraft = emptySprayDraft();
+    if (parsed.blockId) state.sprayDraft.blockIds = [parsed.blockId];
     state.sprayErrors = [];
     state.chemQuery = "";
   }
+  if (parsed.route === "irrigation") state.preBlock = parsed.blockId || "";
   if (parsed.route === "block" && parsed.param !== state.param) {
     state.tab = "tasks";
     state.sprayId = null;
@@ -1110,6 +1117,20 @@ function onClick(event) {
     document.querySelectorAll('input[name="block"]').forEach((box) => {
       if (box.dataset.ranch === el.dataset.ranch) box.checked = true;
     });
+    readSprayDraft();
+    paint();
+  } else if (act === "edit-acres") {
+    if (state.role !== "manager" && state.role !== "developer") return;
+    readSprayDraft();
+    state.sprayDraft.acresOverride = !state.sprayDraft.acresOverride;
+    paint();
+  } else if (act === "edit-total") {
+    readSprayDraft();
+    const line = state.sprayDraft.products[Number(el.dataset.line)];
+    if (line) line.total_override = true;
+    paint();
+  } else if (act === "print") {
+    window.print();
   } else if (act === "add-product") {
     readSprayDraft();
     state.sprayDraft.products.push({});
@@ -1178,7 +1199,7 @@ function onSubmit(event) {
   const id = form.id;
   if (id === "signin-form") return signIn(fd);
   if (id === "signup-form") return signUp(fd);
-  if (id === "add-task") return addTask(fd.get("label"));
+  if (id === "add-task") return addTask(fd.get("label"), form.dataset.block);
   if (id === "add-water") return saveLog("watering_logs", fd);
   if (id === "add-weed") return saveLog("weed_logs", fd);
   if (id === "spray-form") return saveSpray(form, fd);
@@ -1262,11 +1283,16 @@ function saveBlockMeta(fd) {
     return;
   }
   const plants = String(fd.get("plants") ?? "").trim();
+  const acresRaw = String(fd.get("acres") ?? "").trim();
+  const acres = acresRaw === "" ? null : Number(acresRaw);
+  const acresChanged = String(block.acres ?? "") !== String(acres ?? "");
   save("blocks", {
     ...block,
     variety: String(fd.get("variety") || "").trim(),
     row_count: rows,
     plant_count: plants === "" ? null : Number(plants),
+    acres,
+    acres_estimated: acresChanged ? false : Boolean(block.acres_estimated),
   });
   state.notice = "Block saved.";
 }
@@ -2392,8 +2418,12 @@ function readSprayDraft() {
   draft.started_time = String(fd.get("start") || "");
   draft.ended_time = String(fd.get("end") || "");
   draft.blockIds = fd.getAll("block");
-  draft.site_name = String(fd.get("site_name") || "");
-  draft.total_acres = String(fd.get("acres") || "");
+  const chosen = draft.blockIds.map((id) => state.data.blocks.find((b) => b.id === id)).filter(Boolean);
+  const sum = acreageSum(chosen);
+  draft.site_name = spraySite(chosen);
+  draft.missingAcres = chosen.length ? sum.missing : [];
+  if (draft.acresOverride) draft.total_acres = String(fd.get("acres") || "");
+  else draft.total_acres = chosen.length ? String(sum.acres) : "";
   draft.application_type = String(fd.get("application_type") || "canopy");
   draft.tank_gallons = String(fd.get("tank_gallons") || "");
   draft.tank_count = String(fd.get("tank_count") || "");
@@ -2405,19 +2435,15 @@ function readSprayDraft() {
     product_name: String(fd.get(`product_name_${i}`) || ""),
     active_ingredient: String(fd.get(`active_${i}`) || ""),
     epa_reg: String(fd.get(`epa_${i}`) || ""),
-    amount: String(fd.get(`amount_${i}`) || ""),
+    amount: String(fd.get(`rate_${i}`) || ""),
     unit: String(fd.get(`unit_${i}`) || ""),
-    rate_basis: String(fd.get(`basis_${i}`) || ""),
-    total_applied: String(fd.get(`total_${i}`) || ""),
+    rate_basis: String(fd.get(`basis_${i}`) || "per_acre"),
+    total_applied: product.total_override ? String(fd.get(`total_${i}`) || "") : "",
     rei_hours: fd.get(`rei_${i}`),
     phi_days: fd.get(`phi_${i}`),
     signal_word: String(fd.get(`signal_${i}`) || ""),
     ppe: String(fd.get(`ppe_${i}`) || ""),
   }));
-  if (!draft.site_name) {
-    const chosen = draft.blockIds.map((id) => state.data.blocks.find((b) => b.id === id)).filter(Boolean);
-    draft.site_name = siteLabel(chosen);
-  }
   return draft;
 }
 
@@ -2514,6 +2540,8 @@ async function saveSprayMix(form, fd) {
       phi_note: product.phi_note || "",
       signal_word: product.signal_word || "",
       ppe: product.ppe || "",
+      formulation: product.formulation || "",
+      formulation_unverified: Boolean(product.formulation_unverified),
       sort_order: index + 1,
       deleted_at: null,
     }, { paintNow: false });
@@ -2572,7 +2600,6 @@ function saveIrrigation(fd) {
     return;
   }
   const id = crypto.randomUUID();
-  const type = fd.get("irrigation_type") === "fertigation" ? "fertigation" : "water";
   save("watering_logs", {
     id,
     vineyard_id: state.vineyard.id,
@@ -2580,7 +2607,7 @@ function saveIrrigation(fd) {
     block_id: blockIds[0],
     log_date: fd.get("date"),
     hours,
-    irrigation_type: type,
+    irrigation_type: "water",
     notes: String(fd.get("notes") || ""),
     created_by: state.userId,
     deleted_at: null,
