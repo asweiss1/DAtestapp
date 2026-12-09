@@ -57,6 +57,31 @@ export function demoCatalog() {
 
 // Branch previews (raw.githack and similar) are not the installed app.
 // Registering the worker there can intercept module loads and blank the page.
+// People who can be added to a task. These are names only: no sign-in account.
+// Aaron stays a first name. The other three use the same full names as the rest of the app.
+export function demoCrew() {
+  return [
+    { id: "d6000001-0000-4000-8000-000000000001", display_name: "Elliot Stephens" },
+    { id: "d6000002-0000-4000-8000-000000000002", display_name: "Holly Howard" },
+    { id: "d6000003-0000-4000-8000-000000000003", display_name: "Nick Pecor" },
+    { id: "d6000004-0000-4000-8000-000000000004", display_name: "Aaron" },
+  ].map((row) => ({ ...row }));
+}
+
+export const DEMO_SAM_ID = "66666666-6666-4666-8666-666666666666";
+
+// Example rates so the masked-pay control can be tried. Not real wages.
+export function demoPay() {
+  const note = "Demo pay, not a real wage.";
+  return [
+    { id: "d7000001-0000-4000-8000-000000000001", user_id: "d6000001-0000-4000-8000-000000000001", hourly_rate: 22, effective_from: "2026-01-01", demo_note: note },
+    { id: "d7000002-0000-4000-8000-000000000002", user_id: "d6000002-0000-4000-8000-000000000002", hourly_rate: 20, effective_from: "2026-01-01", demo_note: note },
+    { id: "d7000003-0000-4000-8000-000000000003", user_id: "d6000003-0000-4000-8000-000000000003", hourly_rate: 19.5, effective_from: "2026-01-01", demo_note: note },
+    { id: "d7000004-0000-4000-8000-000000000004", user_id: "d6000004-0000-4000-8000-000000000004", hourly_rate: 24, effective_from: "2026-01-01", demo_note: note },
+    { id: "w1", user_id: DEMO_SAM_ID, hourly_rate: 18, effective_from: "2026-01-01", demo_note: note },
+  ].map((row) => ({ ...row }));
+}
+
 export function demoApplicators() {
   return [
     { id: "d5000001-0000-4000-8000-000000000001", name: "Elliot Stephens", az_license: "", license_expires: null, profile_id: null, active: true, sort_order: 1, deleted_at: null },

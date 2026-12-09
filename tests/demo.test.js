@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { allowsServiceWorker, demoCatalog } from "../js/demo.js";
+import { allowsServiceWorker, demoCatalog, demoCrew, demoPay } from "../js/demo.js";
 import { renderApp } from "../js/ui.js";
 
 // Copied from public.blocks / public.tasks / public.areas on project
@@ -59,6 +59,7 @@ function screen(role, route, extra = {}) {
     syncing: false,
     notice: "",
     syncError: "",
+    payShown: extra.payShown || false,
     modal: null,
     flow: extra.flow || { step: "place", crew: {} },
     data: {
@@ -154,16 +155,55 @@ test("employee, manager, and developer demo screens list every block and task", 
   }
   const crew = renderApp(screen("manager", "crew"));
   assert.match(crew, /Sam/);
-  assert.match(crew, /\$18\.00/);
+  assert.match(crew, /\$ ••••/);
+  assert.doesNotMatch(crew, /\$18\.00/);
+  const shown = renderApp(screen("manager", "crew", { payShown: true }));
+  assert.match(shown, /\$18\.00/);
   const employeeCrew = renderApp(screen("employee", "crew"));
-  assert.doesNotMatch(employeeCrew, /\$18|Current wage|Hourly wage/);
+  assert.doesNotMatch(employeeCrew, /\$18|Current wage|Hourly wage|Show pay/);
+});
+
+test("the task crew list has Elliot, Holly, Nick Pecor, and Aaron, with demo pay hidden", () => {
+  assert.deepEqual(demoCrew().map((row) => row.display_name), ["Elliot Stephens", "Holly Howard", "Nick Pecor", "Aaron"]);
+  assert.ok(demoPay().every((row) => /Demo pay, not a real wage/.test(row.demo_note)));
+  const people = demoCrew();
+  const data = {
+    ...screen("manager", "home").data,
+    members: people.map((row, index) => ({ id: `m${index}`, user_id: row.id, role: "employee", active: true })),
+    profiles: people.map((row) => ({ id: row.id, display_name: row.display_name })),
+    wages: demoPay().filter((row) => row.user_id !== "66666666-6666-4666-8666-666666666666"),
+    labor: [{
+      id: "job",
+      user_id: "u1",
+      entry_kind: "open",
+      ended_at: null,
+      task_id: "t1",
+      block_id: people[0].id,
+      started_at: "2026-06-15T15:00:00.000Z",
+      pause_seconds: 0,
+    }],
+  };
+  const home = renderApp({ ...screen("manager", "home"), userId: "u1", data });
+  for (const name of ["Elliot Stephens", "Holly Howard", "Nick Pecor", "Aaron"]) {
+    assert.match(home, new RegExp(name));
+  }
+  const crew = renderApp({ ...screen("manager", "crew"), userId: "u1", data });
+  assert.match(crew, /\$ ••••/);
+  assert.match(crew, /Show pay/);
+  assert.match(crew, /Demo pay, not a real wage/);
+  assert.doesNotMatch(crew, /\$22\.00/);
+  const open = renderApp({ ...screen("manager", "crew", { payShown: true }), userId: "u1", data });
+  assert.match(open, /\$22\.00/);
+  const employee = renderApp({ ...screen("employee", "crew"), userId: "u1", data });
+  assert.doesNotMatch(employee, /\$22|Show pay|Current wage|\$ ••••/);
 });
 
 test("demo loads the catalog in memory and skips the service worker off GitHub Pages", () => {
   const app = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
   const start = app.slice(app.indexOf("function startDemo"), app.indexOf("async function startAuth"));
   assert.match(start, /demoCatalog\(/);
-  assert.match(start, /hourly_rate: 18/);
+  assert.match(start, /demoPay\(/);
+  assert.match(readFileSync(new URL("../js/demo.js", import.meta.url), "utf8"), /hourly_rate: 18/);
   assert.match(start, /"Ada"/);
   assert.match(start, /"Morgan"/);
   assert.match(start, /"Aaron"/);

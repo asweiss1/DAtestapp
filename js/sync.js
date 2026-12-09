@@ -65,6 +65,7 @@ export function tablesForRole(role) {
   ];
   if (role === "manager" || role === "developer") tables.push("invites", "bug_reports", "manager_requests");
   if (role === "manager") tables.push("wage_rates", "invite_wages", "contractor_costs");
+  if (role === "developer") tables.push("wage_rates", "contractor_costs");
   return tables;
 }
 
@@ -158,9 +159,16 @@ export async function syncAll({ client, db, vineyardId, userId, role, season }) 
 
   const held = new Set((await outboxItems(db)).filter((item) => item.kind !== "photo").map((item) => `${item.table}:${item.key}`));
   const tables = tablesForRole(role);
+  const payTables = new Set(["wage_rates", "invite_wages", "contractor_costs"]);
   for (const table of tables) {
     const cursor = await kvGet(db, `cursor:${vineyardId}:${table}`);
-    const rows = await pullTable(client, table, vineyardId, cursor, [userId]);
+    let rows;
+    try {
+      rows = await pullTable(client, table, vineyardId, cursor, [userId]);
+    } catch (error) {
+      if (payTables.has(table)) continue;
+      throw error;
+    }
     const fresh = rows.filter((row) => !held.has(`${table}:${recordKey(table, row)}`));
     if (fresh.length) await putRecords(db, table, fresh);
     if (rows.length) {
@@ -175,9 +183,13 @@ export async function syncAll({ client, db, vineyardId, userId, role, season }) 
   const people = await pullTable(client, "profiles", vineyardId, null, ids);
   if (people.length) await putRecords(db, "profiles", people);
 
-  if (role === "manager") {
-    const { data, error } = await client.rpc("labor_cost_summary", { p_vineyard: vineyardId, p_season: season });
-    if (!error && data) await kvSet(db, `cost:${vineyardId}:${season}`, data);
+  if (role === "manager" || role === "developer") {
+    try {
+      const { data, error } = await client.rpc("labor_cost_summary", { p_vineyard: vineyardId, p_season: season });
+      if (!error && data) await kvSet(db, `cost:${vineyardId}:${season}`, data);
+    } catch {
+      // Pay stays hidden until this login is allowed to read the summary.
+    }
   }
 
   await kvSet(db, "lastSync", new Date().toISOString());

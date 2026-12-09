@@ -23,7 +23,7 @@ test("the field tour is short and the Elliott line is one flag", () => {
   assert.match(text, /Partial or Complete/);
   assert.match(text, /Lunch out/);
   assert.match(text, /Add person/);
-  assert.match(text, /Check off/);
+  assert.match(text, /Leave task/);
   assert.equal(text.includes("Tap Off"), false);
 });
 
@@ -43,7 +43,8 @@ test("managers and the developer get only their extra steps", () => {
   const developer = tourSteps("developer", { elliott: false }).map((step) => `${step.title} ${step.body}`).join("\n");
   assert.match(developer, /Manager requests/);
   assert.match(developer, /Problem reports/);
-  assert.match(developer, /does not show wages or labor cost/);
+  assert.match(developer, /Show pay/);
+  assert.equal(developer.includes("does not show wages"), false);
   assert.equal(developer.includes("Managers only"), false);
   assert.equal(names("developer", false).includes("wages"), false);
   assert.equal(names("developer", false).includes("cost"), false);

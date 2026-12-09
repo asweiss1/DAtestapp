@@ -128,7 +128,7 @@ function crewCards(state) {
         <strong>${esc(title.task)}</strong>
         <p class="meta">${esc(title.place)}${job.row_start ? ` · started row ${job.row_start}` : ""}</p>
         ${mine ? `<p class="timer" data-timer="${mine.id}">${formatDuration(elapsedSeconds(mine))}</p>` : ""}
-        ${members.slice().sort((a, b) => String(a.started_at).localeCompare(String(b.started_at))).map((row) => `<div class="crew-line"><span>${esc(personName(state, row.user_id))}${row.user_id === state.userId ? " · you" : ""}${row.paused_at ? " · lunch" : ""}</span><button class="ghost" type="button" data-act="crew-off" data-id="${row.id}">Check off</button></div>`).join("")}
+        ${members.slice().sort((a, b) => String(a.started_at).localeCompare(String(b.started_at))).map((row) => `<div class="crew-line"><span>${esc(personName(state, row.user_id))}${row.user_id === state.userId ? " · you" : ""}${row.paused_at ? " · lunch" : ""}</span><button class="ghost" type="button" data-act="crew-off" data-id="${row.id}">Leave task</button></div>`).join("")}
         ${others.length ? `<p class="meta">Add person</p><div class="pair">${others.map((m) => `<button class="ghost" type="button" data-act="crew-add" data-job="${crewJobId}" data-user="${m.user_id}">${esc(personName(state, m.user_id))}</button>`).join("")}</div>` : ""}
         ${mine ? `<div class="pair">
           <button class="ghost" type="button" data-act="lunch">${lunch}</button>
@@ -541,13 +541,13 @@ function exportScreen(state) {
     <div class="tabs">
       ${["task", "pass", "both"].map((id) => `<button type="button" class="${state.laborMode === id ? "on" : ""}" data-act="labor-mode" data-id="${id}">${id === "both" ? "Both" : id === "task" ? "By task" : "By pass"}</button>`).join("")}
     </div>
-    ${manager ? `<p class="muted">Labor cost uses each person's wage on the day they worked. It is a total per task or pass, not a list of people.</p>` : `<p class="muted">This login shows hours, not wages or cost.</p>`}
+    ${seesPay(state) ? `<p class="muted">Labor cost uses each person's wage on the day they worked. It is a total per task or pass, not a list of people. Pay stays hidden until you tap Show pay. A spreadsheet or written report still has the real numbers.</p>${payToggle(state)}` : `<p class="muted">This login shows hours, not wages or cost.</p>`}
     ${[["overview", "Vineyard overview"], ["sprays", "Arizona application log"], ["blocks", "Block-by-block"], ["labor", "Labor"]].map(([id, label]) => `<section class="panel stack">
       <h2>${label}</h2>
       <button class="big" type="button" data-act="share-csv" data-id="${id}">Share CSV spreadsheet</button>
       <button class="ghost" type="button" data-act="share-text" data-id="${id}">Share written report</button>
       <button class="ghost" type="button" data-act="copy-text" data-id="${id}">Copy report text</button>
-      <pre class="preview">${esc(state.reports?.[id]?.text || "")}</pre>
+      <pre class="preview">${esc(maskReportText(state, state.reports?.[id]?.text || ""))}</pre>
     </section>`).join("")}
   `);
 }
@@ -569,6 +569,7 @@ function crewScreen(state) {
     </form>
     <h2>Pending</h2>
     <ul class="list">${(state.data.invites || []).filter((i) => !i.accepted_at && !i.deleted_at).map((i) => `<li><div><strong>${esc(i.display_name || i.email)}</strong><p class="meta">${esc(i.email)} · ${i.role === "manager" ? "Manager, after Aaron approves" : "Employee"}</p></div><button class="danger" type="button" data-act="ask-delete" data-table="invites" data-id="${i.id}">Remove</button></li>`).join("") || "<li><div>No one waiting.</div></li>"}</ul>
+    ${seesPay(state) ? `${payToggle(state)}${(state.data.wages || []).some((w) => w.demo_note) ? `<p class="note">${esc((state.data.wages.find((w) => w.demo_note) || {}).demo_note)}</p>` : ""}` : ""}
     <h2>On the crew</h2>
     ${members.map((m) => {
       const pending = (state.data.managerRequests || []).some((r) => r.user_id === m.user_id && r.status === "pending");
@@ -578,22 +579,48 @@ function crewScreen(state) {
         ${m.role === "manager" ? `<button class="ghost" type="button" data-act="set-role" data-id="${m.id}" data-role="employee">Make employee</button>` : ""}
         ${m.role === "employee" && !pending ? `<button class="ghost" type="button" data-act="set-role" data-id="${m.id}" data-role="manager">Ask for manager</button>` : ""}
       </div>`}
-      ${manager ? wageBox(state, m.user_id) : ""}
+      ${seesPay(state) ? wageBox(state, m.user_id) : ""}
     </section>`;
     }).join("")}
   `);
 }
 
+function seesPay(state) {
+  return state.role === "manager" || state.role === "developer";
+}
+
+function payToggle(state) {
+  if (!seesPay(state)) return "";
+  return `<button class="ghost" type="button" data-act="toggle-pay">${state.payShown ? "Hide pay" : "Show pay"}</button>`;
+}
+
+function payAmount(state, amount) {
+  if (!seesPay(state)) return "";
+  if (!state.payShown) return `<button type="button" class="pay-mask" data-act="toggle-pay">$ ••••</button>`;
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return "";
+  return `<button type="button" class="pay-mask" data-act="toggle-pay">$${n.toFixed(2)}</button>`;
+}
+
+function maskReportText(state, text) {
+  if (!text || !seesPay(state) || state.payShown) return text || "";
+  return String(text).replace(/\$\d[\d,]*(?:\.\d+)?/g, "$ ••••");
+}
+
 function wageBox(state, userId) {
+  if (!seesPay(state)) return "";
   const today = vineyardToday(state.vineyard.timezone);
   const rates = (state.data.wages || []).filter((w) => w.user_id === userId).sort((a, b) => String(b.effective_from).localeCompare(String(a.effective_from)));
   const current = rates.find((w) => w.effective_from <= today);
+  const history = rates.slice(0, 4).map((w) => `<p class="small">${esc(w.effective_from)} · ${payAmount(state, w.hourly_rate)}</p>`).join("");
+  const currentLine = `<p class="meta">Current wage ${current ? `${payAmount(state, current.hourly_rate)} since ${esc(current.effective_from)}` : "not set"}</p>`;
+  if (state.role !== "manager") return `<div class="pay-box">${currentLine}${history}</div>`;
   return `<form class="form" id="wage-form" data-user="${userId}">
-    <p class="meta">Current wage ${current ? `$${Number(current.hourly_rate).toFixed(2)} since ${esc(current.effective_from)}` : "not set"}</p>
+    ${currentLine}
     <input name="hourly_rate" inputmode="decimal" placeholder="New hourly wage" required />
     <input name="effective_from" type="date" value="${today}" />
     <button class="ghost" type="submit">Save wage</button>
-    ${rates.slice(0, 4).map((w) => `<p class="small">${esc(w.effective_from)} · $${Number(w.hourly_rate).toFixed(2)}</p>`).join("")}
+    ${history}
   </form>`;
 }
 
@@ -763,7 +790,8 @@ function contractorsScreen(state) {
   const rows = (state.data.contractors || []).filter((c) => !c.deleted_at && c.season_year === state.year);
   return shell(state, `
     <h2>Contractors</h2>
-    <p class="note">People who do not sign in. Their hours or a flat amount still count in the labor total. The dollar amount is only visible to a manager.</p>
+    <p class="note">People who do not sign in. Their hours or a flat amount still count in the labor total. ${seesPay(state) ? "The dollar amount stays hidden until you tap Show pay." : ""}</p>
+    ${payToggle(state)}
     <form class="form" id="contractor-form">
       <input name="person_name" placeholder="Name" required />
       <input name="company" placeholder="Company" />
@@ -774,7 +802,11 @@ function contractorsScreen(state) {
       <select name="task_id"><option value="">Task (optional)</option>${tasks.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join("")}</select>
       <button class="big" type="submit">Save contractor</button>
     </form>
-    <ul class="list">${rows.map((c) => `<li><div><strong>${esc(c.person_name)}</strong><p class="meta">${esc(c.work_date)} · ${esc(c.description)}${c.hours ? ` · ${esc(c.hours)} hrs` : ""}</p></div></li>`).join("")}</ul>
+    <ul class="list">${rows.map((c) => {
+      const cost = (state.data.contractorCosts || []).find((row) => row.entry_id === c.id);
+      const money = cost && seesPay(state) ? ` · ${payAmount(state, cost.amount)}` : "";
+      return `<li><div><strong>${esc(c.person_name)}</strong><p class="meta">${esc(c.work_date)} · ${esc(c.description)}${c.hours ? ` · ${esc(c.hours)} hrs` : ""}${money}</p></div></li>`;
+    }).join("")}</ul>
   `);
 }
 

@@ -64,7 +64,7 @@ import { tourSteps } from "./tour.js";
 import { chemHits, renderApp } from "./ui.js";
 import { fetchNwsWeather, heatAlert, vineyardPoint } from "./weather.js";
 import { demoChemicals } from "./chemicals.js";
-import { allowsServiceWorker, demoApplicators, demoCatalog } from "./demo.js";
+import { allowsServiceWorker, DEMO_SAM_ID, demoApplicators, demoCatalog, demoCrew, demoPay } from "./demo.js";
 const KEY_BY_TABLE = {
   blocks: "blocks",
   tasks: "tasks",
@@ -138,6 +138,7 @@ const state = {
   authMode: "in",
   installEvent: null,
   demo: false,
+  payShown: false,
   costRows: [],
   lastSync: null,
   pendingPaint: false,
@@ -212,7 +213,7 @@ function refreshReports() {
     labor: state.data.labor,
     contractors: state.data.contractors,
     photoLinks,
-    includeCost: state.role === "manager",
+    includeCost: state.role === "manager" || state.role === "developer",
     laborMode: state.laborMode || "task",
     costRows: state.costRows || [],
     sprayBlocks: state.data.sprayBlocks,
@@ -408,7 +409,7 @@ async function hydrate() {
   state.year = seasonYear(tz());
   state.outbox = (await outboxItems(db)).length;
   state.lastSync = await kvGet(db, "lastSync");
-  if (state.role === "manager" && state.vineyard) {
+  if ((state.role === "manager" || state.role === "developer") && state.vineyard) {
     state.costRows = (await kvGet(db, `cost:${state.vineyard.id}:${state.exportYear || state.year}`)) || [];
   } else {
     state.costRows = [];
@@ -866,6 +867,7 @@ function parseHash() {
 
 function applyRoute() {
   const parsed = parseHash();
+  if (parsed.route !== state.route) state.payShown = false;
   if (parsed.route === "work" && state.route !== "work") state.flow = { step: "place", crew: {} };
   if (parsed.route === "spray" && parsed.param === "new" && (state.route !== "spray" || state.param !== "new")) {
     state.sprayDraft = emptySprayDraft();
@@ -999,6 +1001,11 @@ function onClick(event) {
   else if (act === "complete") complete(el.dataset.status || "");
   else if (act === "crew-add") addCrew(el.dataset.job, el.dataset.user);
   else if (act === "crew-off") leaveCrew(el.dataset.id);
+  else if (act === "toggle-pay") {
+    if (state.role !== "manager" && state.role !== "developer") return;
+    state.payShown = !state.payShown;
+    paint();
+  }
   else if (act === "switch-task") {
     if (!openJobFor(state.data.labor, state.userId)) return;
     state.modal = { type: "switch-task" };
@@ -1987,7 +1994,7 @@ function renameTask(id) {
 }
 
 async function loadExportCost(year) {
-  if (state.role !== "manager" || !state.vineyard) {
+  if ((state.role !== "manager" && state.role !== "developer") || !state.vineyard) {
     state.costRows = [];
     return;
   }
@@ -2701,7 +2708,7 @@ function startDemo() {
   const role = flag === "manager" ? "manager" : flag === "developer" ? "developer" : "employee";
   const userId = "44444444-4444-4444-8444-444444444444";
   const vineyardId = "55555555-5555-4555-8555-555555555555";
-  const sam = "66666666-6666-4666-8666-666666666666";
+  const sam = DEMO_SAM_ID;
   state.demo = true;
   state.online = typeof navigator === "undefined" ? true : navigator.onLine;
   state.session = { user: { id: userId, email: "crew@da.test" } };
@@ -2749,8 +2756,28 @@ function startDemo() {
   state.data.profiles = [state.profile];
   state.data.members.push({ id: "m2", user_id: sam, vineyard_id: vineyardId, role: "employee", active: true });
   state.data.profiles.push({ id: sam, display_name: "Sam", theme: "sage" });
-  if (role === "manager") {
-    state.data.wages = [{ id: "w1", user_id: sam, vineyard_id: vineyardId, hourly_rate: 18, effective_from: "2026-01-01" }];
+  const crewIds = { [sam]: sam };
+  demoCrew().forEach((person, index) => {
+    if (person.display_name === state.profile.display_name) {
+      crewIds[person.id] = userId;
+      return;
+    }
+    crewIds[person.id] = person.id;
+    state.data.profiles.push({ id: person.id, display_name: person.display_name, theme: "sage" });
+    state.data.members.push({
+      id: `m-crew-${index + 1}`,
+      user_id: person.id,
+      vineyard_id: vineyardId,
+      role: "employee",
+      active: true,
+    });
+  });
+  if (role === "manager" || role === "developer") {
+    state.data.wages = demoPay().map((row) => ({
+      ...row,
+      vineyard_id: vineyardId,
+      user_id: crewIds[row.user_id] || row.user_id,
+    }));
   }
   if (role === "developer") {
     state.data.managerRequests = [{
