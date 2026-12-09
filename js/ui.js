@@ -1128,12 +1128,6 @@ function sprayForm(state) {
     <p class="note">Required for the Arizona application log: applicator, AZ license, date, time, ranch and blocks, total acres, each product with its active ingredient, EPA number and total applied, the crop, and the REI.</p>
     ${limits.reiHours == null ? "" : `<p class="banner">Longest REI is ${limits.reiHours} hours${limits.reiName ? ` (${esc(limits.reiName)})` : ""}.${until ? ` Do not re-enter until ${esc(until)}.` : ""}${limits.phiDays == null ? "" : ` Longest PHI is ${limits.phiDays} days${limits.phiName ? ` (${esc(limits.phiName)})` : ""}.`}</p>`}
     <form class="form" id="spray-record" novalidate>
-      <label class="time-field template-pick">Start from template
-        <select name="template_id" data-act="use-template">
-          <option value="">${(state.data.sprayTemplates || []).some((row) => !row.deleted_at) ? "Choose a saved mix" : "No saved mixes yet"}</option>
-          ${(state.data.sprayTemplates || []).filter((row) => !row.deleted_at).map((row) => `<option value="${row.id}">${esc(row.name)}</option>`).join("")}
-        </select>
-      </label>
       <select name="applicator_id" data-act="pick-applicator" class="${mark(state, "applicator_id")}">
         <option value="">Applicator</option>
         ${applicators.map((a) => `<option value="${a.id}" ${draft.applicator_id === a.id ? "selected" : ""}>${esc(a.name)}${a.az_license ? ` · ${esc(a.az_license)}` : ""}</option>`).join("")}
@@ -1142,6 +1136,7 @@ function sprayForm(state) {
       ${String(draft.az_license || "").trim() ? "" : `<p class="banner" id="license-warn">AZ license # is missing. The spray can still be saved. A manager can fill the number in on Applicators.</p>`}
       <input name="date" type="date" class="${mark(state, "date")}" value="${esc(draft.spray_date || vineyardToday(state.vineyard.timezone))}" />
       <div class="pair">${timeField("start", "Start time", draft.started_time || vineyardTimeNow(state.vineyard.timezone), `class="${mark(state, "start")}"`)}${timeField("end", "End time", draft.ended_time || "")}</div>
+      ${templatePicker(state)}
       <div id="spray-blocks" class="${mark(state, "block")}">${blockChoices(state, draft.blockIds)}</div>
       <p id="spray-site"><strong>Site</strong> ${esc(draft.site_name || "Tick the blocks. The ranch and block names fill in here.")}</p>
       <input id="spray-acres" name="acres" inputmode="decimal" placeholder="Total acres" class="${mark(state, "acres")}" value="${esc(draft.total_acres || "")}" ${draft.acresOverride && (state.role === "manager" || state.role === "developer") ? "" : "readonly"} />
@@ -1166,6 +1161,16 @@ function sprayForm(state) {
       <button class="big" type="submit">Save spray</button>
     </form>
   `);
+}
+
+function templatePicker(state) {
+  const templates = (state.data.sprayTemplates || []).filter((row) => !row.deleted_at);
+  const open = Boolean(state.showTemplates);
+  const list = templates.length
+    ? templates.map((row) => `<button class="tile" type="button" data-act="use-template" data-id="${esc(row.id)}"><strong>${esc(row.name)}</strong></button>`).join("")
+    : `<p class="note">No saved mixes yet. Build a mix, name it, and tap Save as template.</p>`;
+  return `<button class="big template-open" type="button" data-act="show-templates">Use a saved mix</button>
+    ${open ? `<div class="template-list" id="template-list">${list}</div>` : ""}`;
 }
 
 function timeField(name, label, value, extra = "") {

@@ -260,8 +260,16 @@ test("the Apr 9 mix is a template, pruning style is per row, and the demo has sa
     sprayDraft: { products: [{}], blockIds: [], application_type: "canopy", crop: "Wine grapes" },
     data: { ...screen("employee", "spray").data, sprayTemplates: demoMixTemplates(), chemicals: [], sprays: [], sprayBlocks: [], sprayProducts: [] },
   });
-  assert.match(form, /Start from template/);
-  assert.match(form, /Spring nutrients \+ sulfur \(Apr 9, 2026 mix\)/);
+  assert.match(form, /Use a saved mix/);
+  const open = renderApp({
+    ...screen("employee", "spray"),
+    param: "new",
+    showTemplates: true,
+    sprayDraft: { products: [{}], blockIds: [], application_type: "canopy", crop: "Wine grapes" },
+    data: { ...screen("employee", "spray").data, sprayTemplates: demoMixTemplates(), chemicals: [], sprays: [], sprayBlocks: [], sprayProducts: [] },
+  });
+  assert.match(open, /data-act="use-template"/);
+  assert.match(open, /Spring nutrients \+ sulfur \(Apr 9, 2026 mix\)/);
   assert.match(form, /Save as template/);
 
   const catalog = demoCatalog();

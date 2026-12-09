@@ -51,6 +51,7 @@ import {
   addHours,
   acreageSum,
   applyChemical,
+  applyMixTemplate,
   blockHasOwnTasks,
   sprayApplicatorSnapshot,
   sprayAcresFromTicks,
@@ -1162,7 +1163,13 @@ function onClick(event) {
     if (line) line.total_override = true;
     paint();
   } else if (act === "prune-style") togglePrune(el.dataset.block, Number(el.dataset.row));
-  else if (act === "save-template") saveTemplate();
+  else if (act === "show-templates") {
+    readSprayDraft();
+    state.showTemplates = !state.showTemplates;
+    paint({ force: true });
+  } else if (act === "use-template") {
+    applyTemplate(el.dataset.id || el.value);
+  } else if (act === "save-template") saveTemplate();
   else if (act === "loads-auto") {
     if (state.sprayDraft) state.sprayDraft.tanksOverride = false;
     readSprayDraft();
@@ -1223,7 +1230,7 @@ function onChange(event) {
     if (el.dataset.act === "spray-type") applyLabelRates();
     paint({ force: true });
   } else if (el.dataset.act === "use-template") {
-    applyTemplate(el.value);
+    applyTemplate(el.dataset.id || el.value);
   } else if (el.dataset.act === "pick-applicator") {
     const person = (state.data.applicators || []).find((row) => row.id === el.value);
     const snap = sprayApplicatorSnapshot(person);
@@ -2514,17 +2521,16 @@ function applyLabelRates() {
 }
 
 function applyTemplate(id) {
+  if (!id) return;
+  readSprayDraft();
   const template = (state.data.sprayTemplates || []).find((row) => row.id === id && !row.deleted_at);
   if (!template || !state.sprayDraft) return;
-  let products = [];
-  try { products = JSON.parse(template.products_json || "[]"); } catch { products = []; }
-  state.sprayDraft.application_type = template.application_type || state.sprayDraft.application_type;
-  state.sprayDraft.spray_gpa = template.spray_gpa || state.sprayDraft.spray_gpa;
-  state.sprayDraft.tank_gallons = template.tank_gallons || state.sprayDraft.tank_gallons;
-  state.sprayDraft.crop = template.crop || state.sprayDraft.crop;
-  if (products.length) state.sprayDraft.products = products;
+  state.sprayDraft = applyMixTemplate(state.sprayDraft, template);
   syncDraftAcres(state.sprayDraft);
-  state.notice = `Started from ${template.name}. Tick the blocks.`;
+  state.showTemplates = false;
+  state.notice = state.sprayDraft.blockIds.length
+    ? `Started from ${template.name}.`
+    : `Started from ${template.name}. Tick the blocks.`;
   paint({ force: true });
 }
 

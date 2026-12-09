@@ -102,10 +102,9 @@ body { min-height: 100vh; }
 .long-tag { display: block; font-size: .62rem; font-weight: 750; letter-spacing: .02em; }
 .time-field { display: grid; gap: .28rem; font-weight: 750; font-size: .95rem; }
 .time-field input, .time-field select { min-height: 3.1rem; color: var(--ink); }
-.template-pick select {
-  min-height: 3.4rem; font-size: 1.05rem; font-weight: 750;
-  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--accent);
-}
+.template-open { min-height: 4.4rem; font-size: 1.2rem; }
+.template-list { display: grid; gap: .55rem; }
+.template-list .tile { min-height: 4.8rem; font-size: 1.15rem; font-weight: 750; }
 .legend { display: flex; flex-wrap: wrap; gap: .45rem; }
 .swatch { display: inline-flex; align-items: center; gap: .35rem; font-size: .9rem; }
 .dot { width: 1.4rem; height: 1.4rem; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); }

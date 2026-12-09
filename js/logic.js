@@ -77,6 +77,26 @@ export function vineyardToday(timeZone, now = new Date()) {
   return isoDate(p.year, p.month, p.day);
 }
 
+export function applyMixTemplate(draft, template) {
+  if (!draft || !template) return draft;
+  let products = [];
+  const raw = template.products_json;
+  if (Array.isArray(raw)) products = raw;
+  else {
+    try { products = JSON.parse(raw || "[]"); } catch { products = []; }
+  }
+  if (!Array.isArray(products)) products = [];
+  return {
+    ...draft,
+    application_type: template.application_type || draft.application_type,
+    spray_gpa: template.spray_gpa || draft.spray_gpa,
+    tank_gallons: template.tank_gallons || draft.tank_gallons,
+    crop: template.crop || draft.crop,
+    blockIds: [...(draft.blockIds || [])],
+    products: products.length ? products.map((row) => ({ ...row })) : (draft.products || []).map((row) => ({ ...row })),
+  };
+}
+
 export function vineyardTimeNow(timeZone, now = new Date()) {
   const p = zonedParts(now, timeZone);
   const rounded = Math.round((p.hour * 60 + p.minute) / 5) * 5;

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { demoChemicals } from "../js/chemicals.js";
-import { demoApplicators, demoCatalog } from "../js/demo.js";
+import { demoApplicators, demoCatalog, demoMixTemplates } from "../js/demo.js";
 import { renderApp } from "../js/ui.js";
 import {
   applyChemical,
+  applyMixTemplate,
   buildReports,
   filterSprays,
   acreageSum,
@@ -547,16 +548,85 @@ test("new time fields are labeled and start is rounded to five minutes", () => {
   };
   for (const role of ["employee", "manager"]) {
     const html = renderApp({ ...base, route: "spray", param: "new", role });
-    assert.ok(html.indexOf("Start from template") < html.indexOf("Applicator"), role);
-    assert.match(html, /Spring nutrients \+ sulfur/);
-    assert.match(html, /class="time-field template-pick"/);
+    const license = html.indexOf('name="az_license"');
+    const button = html.indexOf("Use a saved mix");
+    const blocks = html.indexOf('id="spray-blocks"');
+    assert.ok(license >= 0 && license < button && button < blocks, role);
+    assert.match(html, /class="big template-open"/);
     assert.match(html, />Start time</);
     assert.match(html, />End time</);
     assert.match(html, /name="start" type="time" value="\d{2}:\d{2}"/);
+    const open = renderApp({ ...base, route: "spray", param: "new", role, showTemplates: true });
+    assert.match(open, /data-act="use-template" data-id="t1"/);
+    assert.match(open, /Spring nutrients \+ sulfur/);
   }
   const water = renderApp({ ...base, route: "irrigation", role: "employee" });
   assert.match(water, />Hours</);
   assert.match(water, /Choose hours/);
+});
+
+test("choosing a saved mix fills the products and keeps the ticked blocks", () => {
+  const next = applyMixTemplate({
+    blockIds: ["b-grenach"],
+    applicator_id: "elliot",
+    products: [{}],
+    application_type: "herbicide",
+    spray_gpa: "",
+    tank_gallons: "",
+    crop: "Wine grapes",
+  }, demoMixTemplates()[0]);
+  assert.deepEqual(next.blockIds, ["b-grenach"]);
+  assert.equal(next.applicator_id, "elliot");
+  assert.equal(next.application_type, "canopy");
+  assert.equal(next.spray_gpa, "50");
+  assert.equal(next.tank_gallons, "100");
+  assert.deepEqual(next.products.map((row) => [row.product_name, row.amount, row.unit, row.rate_basis]), [
+    ["Fertibuff (likely Ferti-Buff 0-8-0)", "1", "qt", "per_100_gal"],
+    ["Puric", "8", "fl oz", "per_100_gal"],
+    ["Albion Metalosate Zinc Plus", "1", "qt", "per_100_gal"],
+    ["Solubor (Boron)", "1.25", "lb", "per_100_gal"],
+    ["Microthiol Disperss", "3", "lb", "per_100_gal"],
+  ]);
+  const filled = renderApp({
+    session: { user: { id: "u" } },
+    userId: "u",
+    role: "employee",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    route: "spray",
+    param: "new",
+    sprayDraft: next,
+    data: {
+      blocks: [{ id: "b-grenach", name: "HM Grenach", row_count: 20, acres: 0.7, sort_order: 1 }],
+      tasks: [],
+      labor: [],
+      passes: [],
+      areas: [],
+      chemicals: [],
+      sprays: [],
+      sprayBlocks: [],
+      sprayProducts: [],
+      sprayTemplates: demoMixTemplates(),
+      applicators: [],
+      watering: [],
+      weeds: [],
+      profiles: [],
+      members: [],
+    },
+  });
+  assert.match(filled, /name="spray_gpa"[^>]*value="50"/);
+  assert.match(filled, /name="tank_gallons"[^>]*value="100"/);
+  assert.match(filled, /value="Fertibuff \(likely Ferti-Buff 0-8-0\)"/);
+  assert.match(filled, /value="Microthiol Disperss"/);
+  assert.match(filled, /value="b-grenach"[^>]*checked/);
+  const src = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(src, /act === "use-template"[\s\S]*applyTemplate\(el\.dataset\.id/);
+  assert.match(src, /function applyTemplate[\s\S]*readSprayDraft\(\)/);
 });
 
 test("the rate is multiplied by acres, by tank water, or by tank count", () => {
