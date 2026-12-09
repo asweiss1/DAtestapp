@@ -10,6 +10,7 @@ import {
   filterSprays,
   acreageSum,
   defaultRateUnit,
+  sprayAcresFromTicks,
   spraySavedNotice,
   intervalCaption,
   mixPlan,
@@ -444,6 +445,71 @@ test("the site and the acres come from the ticked blocks", () => {
   const summed = acreageSum([tannat, grenach, petite]);
   assert.equal(summed.acres, 1.34);
   assert.deepEqual(summed.missing, ["DA Petite Sirah"]);
+});
+
+test("ticking blocks fills total acres and skips blocks with no acreage", () => {
+  const blocks = [
+    { id: "tannat", name: "DA Tannat", acres: 0.52, acres_estimated: true, row_count: 40, sort_order: 1 },
+    { id: "cab", name: "DA Cabernet", acres: 0.93, acres_estimated: true, row_count: 40, sort_order: 2 },
+    { id: "petite", name: "DA Petite Sirah", acres: null, acres_estimated: false, row_count: 40, sort_order: 10 },
+  ];
+  const one = sprayAcresFromTicks(blocks, ["tannat"]);
+  assert.equal(one.acres, "0.52");
+  assert.deepEqual(one.missing, []);
+  assert.equal(one.estimated, true);
+  const mixed = sprayAcresFromTicks(blocks, ["tannat", "cab", "petite"]);
+  assert.equal(mixed.acres, "1.45");
+  assert.deepEqual(mixed.missing, ["DA Petite Sirah"]);
+  const html = renderApp({
+    route: "spray",
+    param: "new",
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    sprayDraft: {
+      blockIds: ["tannat", "petite"],
+      site_name: "DA Ranch: DA Tannat, DA Petite Sirah",
+      total_acres: mixed.acres === "1.45" ? sprayAcresFromTicks(blocks, ["tannat", "petite"]).acres : "",
+      missingAcres: ["DA Petite Sirah"],
+      estimatedAcres: true,
+      products: [{}],
+      application_type: "canopy",
+      crop: "Wine grapes",
+    },
+    data: {
+      blocks,
+      tasks: [],
+      labor: [],
+      passes: [],
+      passTasks: [],
+      areas: [],
+      chemicals: [],
+      sprays: [],
+      sprayBlocks: [],
+      sprayProducts: [],
+      applicators: [],
+      watering: [],
+      waterBlocks: [],
+      weeds: [],
+      profiles: [],
+      members: [],
+    },
+  });
+  assert.match(html, /id="spray-acres"[^>]*value="0\.52"/);
+  assert.match(html, /id="acres-note"[^>]*>DA Petite Sirah: no acreage\./);
+  assert.match(html, /id="acres-estimate"[^>]*>approx\. from map/);
+  assert.match(html, /value="tannat"[^>]*checked/);
+  const src = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(src, /raw\?\.name === "block"/);
+  assert.match(src, /act === "ranch-all"[\s\S]*paint\(\{ force: true \}\)/);
+  assert.match(src, /function applyTemplate[\s\S]*syncDraftAcres/);
 });
 
 test("the rate is multiplied by acres, by tank water, or by tank count", () => {

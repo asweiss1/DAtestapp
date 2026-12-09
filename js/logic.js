@@ -1299,6 +1299,16 @@ export function spraySite(blocks) {
   return order.filter((ranch) => groups.has(ranch)).map((ranch) => `${ranch}: ${groups.get(ranch).join(", ")}`).join("; ");
 }
 
+export function sprayAcresFromTicks(blocks, ids) {
+  const chosen = (ids || []).map((id) => (blocks || []).find((block) => block.id === id)).filter(Boolean);
+  const sum = acreageSum(chosen);
+  return {
+    acres: chosen.length ? String(sum.acres) : "",
+    missing: chosen.length ? sum.missing : [],
+    estimated: chosen.some((block) => block.acres != null && block.acres !== "" && block.acres_estimated),
+  };
+}
+
 export function acreageSum(blocks) {
   const missing = [];
   let sum = 0;
@@ -1308,6 +1318,23 @@ export function acreageSum(blocks) {
     else sum += n;
   }
   return { acres: Math.round(sum * 1000) / 1000, missing };
+}
+
+export function pruningStyle(rows, blockId, rowNumber) {
+  const hit = (rows || []).find((row) => row && !row.deleted_at && row.block_id === blockId && Number(row.row_number) === Number(rowNumber));
+  return hit?.style === "long" ? "long" : "spur";
+}
+
+export function longPrunedCount(rows, blockId) {
+  return (rows || []).filter((row) => row && !row.deleted_at && row.block_id === blockId && row.style === "long").length;
+}
+
+export function longPrunedLabel(rows, block) {
+  const count = longPrunedCount(rows, block?.id);
+  const total = Number(block?.row_count) || 0;
+  if (!count) return "Long-pruned: none";
+  if (total && count >= total) return "Long-pruned: all rows";
+  return `Long-pruned: ${count} of ${total} rows`;
 }
 
 export function blockHasOwnTasks(tasks, blockId) {

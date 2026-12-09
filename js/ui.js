@@ -21,9 +21,11 @@ import {
   intervalCaption,
   loadAmount,
   loadPlan,
+  longPrunedLabel,
   logTouches,
   mixLimits,
   mixPlan,
+  pruningStyle,
   parseGrapeRate,
   rateChoiceLabel,
   rateMath,
@@ -103,6 +105,7 @@ function shell(state, body, { back = true } = {}) {
     ${heatBanner(state)}
     ${cards && state.route !== "finish" ? cards : ""}
     <div class="wrap">
+      ${state.demo ? `<p class="banner" id="sample-banner">Sample data. Nothing here is saved to the vineyard.</p>` : ""}
       ${state.notice ? `<p class="banner">${esc(state.notice)}</p>` : ""}
       ${state.syncError ? `<p class="banner">${esc(state.syncError)}</p>` : ""}
       ${body}
@@ -181,7 +184,7 @@ function legend() {
   </div>`;
 }
 
-function rowGrid(state, block, taskIds, { startRow = null, endRow = null, act = "pick-row" } = {}) {
+function rowGrid(state, block, taskIds, { startRow = null, endRow = null, act = "pick-row", showStyle = false } = {}) {
   const ids = Array.isArray(taskIds) ? taskIds : [taskIds];
   let html = `<div class="rows">`;
   for (let n = 1; n <= block.row_count; n++) {
@@ -199,7 +202,8 @@ function rowGrid(state, block, taskIds, { startRow = null, endRow = null, act = 
       startRow === n ? "is-start" : "",
       endRow === n ? "is-end" : "",
     ].filter(Boolean).join(" ");
-    html += `<button type="button" class="${cls}" data-act="${act}" data-row="${n}" title="Row ${n} ${status}">${n}</button>`;
+    const long = showStyle && pruningStyle(state.data.pruning, block.id, n) === "long";
+    html += `<button type="button" class="${cls}" data-act="${act}" data-row="${n}" title="Row ${n} ${status}${long ? " long-pruned" : ""}">${n}${long ? `<span class="long-tag">Long</span>` : ""}</button>`;
   }
   html += `</div>`;
   return html;
@@ -303,7 +307,7 @@ function work(state) {
     ${blockQuote(state, block)}
     <p class="muted">This starts your clock.</p>
     ${legend()}
-    ${block ? rowGrid(state, block, flow.passId ? passTaskIds(state, flow.passId) : [flow.taskId], { act: "pick-start-row" }) : ""}
+    ${block ? rowGrid(state, block, flow.passId ? passTaskIds(state, flow.passId) : [flow.taskId], { act: "pick-start-row", showStyle: /prun/i.test(state.data.tasks.find((task) => task.id === flow.taskId)?.label || "") }) : ""}
   `);
 }
 
@@ -385,6 +389,8 @@ function blockScreen(state) {
   const lead = state.role === "manager" || state.role === "developer";
   return shell(state, `
     <h2>${esc(block.name)}</h2>
+    <p class="meta" id="prune-summary">${esc(longPrunedLabel(state.data.pruning, block))}${block.name === "HM Petit Sirah" && longPrunedLabel(state.data.pruning, block).startsWith("Long-pruned: 16") ? ". Rows 1–16 are a stand-in until the real rows are confirmed." : ""}</p>
+    ${(state.role === "manager" || state.role === "developer") && tab === "tasks" ? `<section class="panel"><h2>Pruning style</h2><p class="meta">Tap a row to switch long and spur. Spur is the usual short prune.</p><div class="rows">${Array.from({ length: block.row_count }, (_, i) => i + 1).map((n) => `<button type="button" class="row-btn ${pruningStyle(state.data.pruning, block.id, n) === "long" ? "status-complete" : ""}" data-act="prune-style" data-block="${block.id}" data-row="${n}">${n}${pruningStyle(state.data.pruning, block.id, n) === "long" ? `<span class="long-tag">Long</span>` : ""}</button>`).join("")}</div></section>` : ""}
     ${blockQuote(state, block)}
     ${block.variety ? `<button class="ghost" type="button" data-act="go" data-href="#/learn/${esc(block.id)}">Learn more</button>` : ""}
     <div class="tabs">${tabs}</div>
@@ -459,7 +465,7 @@ function taskScreen(state) {
     ${blockQuote(state, block)}
     <p class="muted">Tap a row to start the clock. Tap again, on the last row, when you stop.</p>
     ${legend()}
-    ${rowGrid(state, block, [task.id], { act: "task-row", startRow: openJobFor(state.data.labor, state.userId)?.block_id === block.id && openJobFor(state.data.labor, state.userId)?.task_id === task.id ? openJobFor(state.data.labor, state.userId).row_start : null })}
+    ${rowGrid(state, block, [task.id], { act: "task-row", showStyle: /prun/i.test(task.label || "") || /prun/i.test(task.slug || ""), startRow: openJobFor(state.data.labor, state.userId)?.block_id === block.id && openJobFor(state.data.labor, state.userId)?.task_id === task.id ? openJobFor(state.data.labor, state.userId).row_start : null })}
     ${harvest ? `<section class="panel"><h2>Fruit samples</h2>
       <form class="form" id="sample-form"><input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required />
         <input name="rows" placeholder="Rows sampled" /><input name="brix" placeholder="Brix" /><input name="ph" placeholder="pH" /><input name="ta" placeholder="TA" /><input name="notes" placeholder="Notes" />
@@ -1133,7 +1139,8 @@ function sprayForm(state) {
       <div id="spray-blocks" class="${mark(state, "block")}">${blockChoices(state, draft.blockIds)}</div>
       <p id="spray-site"><strong>Site</strong> ${esc(draft.site_name || "Tick the blocks. The ranch and block names fill in here.")}</p>
       <input id="spray-acres" name="acres" inputmode="decimal" placeholder="Total acres" class="${mark(state, "acres")}" value="${esc(draft.total_acres || "")}" ${draft.acresOverride && (state.role === "manager" || state.role === "developer") ? "" : "readonly"} />
-      ${(draft.missingAcres || []).length ? `<p class="meta" id="acres-note">${esc(draft.missingAcres.join(", "))}: no acreage.</p>` : `<p class="meta" id="acres-note"></p>`}
+      <p class="meta" id="acres-note">${(draft.missingAcres || []).length ? `${esc(draft.missingAcres.join(", "))}: no acreage.` : ""}</p>
+      ${draft.estimatedAcres ? `<p class="meta" id="acres-estimate">approx. from map</p>` : `<p class="meta" id="acres-estimate"></p>`}
       ${state.role === "manager" || state.role === "developer" ? `<button class="ghost" type="button" data-act="edit-acres">${draft.acresOverride ? "Using your acres" : "Edit acres"}</button>` : ""}
       <select name="application_type" data-act="spray-type">
         ${[["canopy", "Canopy spray"], ["fertigation", "Fertigation"], ["herbicide", "Herbicide"]].map(([id, label]) => `<option value="${id}" ${(draft.application_type || "canopy") === id ? "selected" : ""}>${label}</option>`).join("")}
@@ -1199,7 +1206,18 @@ function rateFields(state, product, i) {
       <select name="basis_${i}">${bases.map(([id, label]) => `<option value="${id}" ${(product.rate_basis || "per_acre") === id ? "selected" : ""}>${label}</option>`).join("")}</select>
       ${mathLine}`;
   }
-  const steps = rateSteps(parsed.min, parsed.max);
+  if (product.amount && product.rate_basis && product.rate_basis !== parsed.basis) {
+    return `<p class="meta">This mix uses ${esc(product.amount)} ${esc(product.unit || "")} ${esc(rateBasisLabel(product.rate_basis))}. The label range is ${esc(parsed.min)}–${esc(parsed.max)} ${esc(parsed.unit)} ${esc(rateBasisLabel(parsed.basis))}.</p>
+      <input type="hidden" name="rate_${i}" value="${esc(product.amount)}" />
+      <input type="hidden" name="unit_${i}" value="${esc(product.unit || "")}" />
+      <input type="hidden" name="basis_${i}" value="${esc(product.rate_basis)}" />
+      ${mathLine}`;
+  }
+  let steps = rateSteps(parsed.min, parsed.max);
+  const saved = Number(product.amount);
+  if (product.unit === parsed.unit && product.rate_basis === parsed.basis && Number.isFinite(saved) && saved >= parsed.min && saved <= parsed.max && !steps.includes(saved)) {
+    steps = [...steps, saved].sort((a, b) => a - b);
+  }
   const selected = product.rate_off_label ? "other" : String(product.amount || parsed.min);
   return `<select name="rate_${i}" data-act="pick-rate" data-line="${i}" class="${mark(state, `rate_${i}`)}">
       ${steps.map((value) => `<option value="${value}" ${selected === String(value) ? "selected" : ""}>${esc(rateChoiceLabel(value, parsed))}</option>`).join("")}
