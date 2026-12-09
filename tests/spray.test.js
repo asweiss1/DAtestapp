@@ -19,6 +19,7 @@ import {
   parseReiHours,
   rateMath,
   reentryUntil,
+  vineyardTimeNow,
   spraySite,
   tasksForBlock,
   tracksRows,
@@ -510,6 +511,52 @@ test("ticking blocks fills total acres and skips blocks with no acreage", () => 
   assert.match(src, /raw\?\.name === "block"/);
   assert.match(src, /act === "ranch-all"[\s\S]*paint\(\{ force: true \}\)/);
   assert.match(src, /function applyTemplate[\s\S]*syncDraftAcres/);
+});
+
+test("new time fields are labeled and start is rounded to five minutes", () => {
+  assert.equal(vineyardTimeNow("America/Phoenix", new Date("2026-06-01T19:02:00.000Z")), "12:00");
+  assert.equal(vineyardTimeNow("America/Phoenix", new Date("2026-06-01T19:03:00.000Z")), "12:05");
+  const base = {
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    sprayDraft: { products: [{}], blockIds: [], application_type: "canopy", crop: "Wine grapes" },
+    data: {
+      blocks: [{ id: "b", name: "DA Tannat", row_count: 40, acres: 0.52, sort_order: 1 }],
+      tasks: [],
+      labor: [],
+      passes: [],
+      areas: [],
+      chemicals: [],
+      sprays: [],
+      sprayBlocks: [],
+      sprayProducts: [],
+      sprayTemplates: [{ id: "t1", name: "Spring nutrients + sulfur (Apr 9, 2026 mix)", deleted_at: null }],
+      applicators: [],
+      watering: [],
+      weeds: [],
+      profiles: [],
+      members: [],
+    },
+  };
+  for (const role of ["employee", "manager"]) {
+    const html = renderApp({ ...base, route: "spray", param: "new", role });
+    assert.ok(html.indexOf("Start from template") < html.indexOf("Applicator"), role);
+    assert.match(html, /Spring nutrients \+ sulfur/);
+    assert.match(html, /class="time-field template-pick"/);
+    assert.match(html, />Start time</);
+    assert.match(html, />End time</);
+    assert.match(html, /name="start" type="time" value="\d{2}:\d{2}"/);
+  }
+  const water = renderApp({ ...base, route: "irrigation", role: "employee" });
+  assert.match(water, />Hours</);
+  assert.match(water, /Choose hours/);
 });
 
 test("the rate is multiplied by acres, by tank water, or by tank count", () => {

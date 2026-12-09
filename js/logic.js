@@ -77,6 +77,13 @@ export function vineyardToday(timeZone, now = new Date()) {
   return isoDate(p.year, p.month, p.day);
 }
 
+export function vineyardTimeNow(timeZone, now = new Date()) {
+  const p = zonedParts(now, timeZone);
+  const rounded = Math.round((p.hour * 60 + p.minute) / 5) * 5;
+  const minutes = ((rounded % 1440) + 1440) % 1440;
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
 export function seasonYear(timeZone, now = new Date()) {
   return zonedParts(now, timeZone).year;
 }

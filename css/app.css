@@ -100,6 +100,12 @@ body { min-height: 100vh; }
 .note { background: color-mix(in srgb, var(--accent) 8%, var(--card)); border-radius: 12px; padding: .85rem 1rem; }
 .timer, .load-amt { font-size: 2.4rem; font-variant-numeric: tabular-nums; margin: .2rem 0; font-weight: 760; }
 .long-tag { display: block; font-size: .62rem; font-weight: 750; letter-spacing: .02em; }
+.time-field { display: grid; gap: .28rem; font-weight: 750; font-size: .95rem; }
+.time-field input, .time-field select { min-height: 3.1rem; color: var(--ink); }
+.template-pick select {
+  min-height: 3.4rem; font-size: 1.05rem; font-weight: 750;
+  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--accent);
+}
 .legend { display: flex; flex-wrap: wrap; gap: .45rem; }
 .swatch { display: inline-flex; align-items: center; gap: .35rem; font-size: .9rem; }
 .dot { width: 1.4rem; height: 1.4rem; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); }

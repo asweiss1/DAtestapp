@@ -47,6 +47,7 @@ import {
   tracksRows,
   wholeBlockDone,
   totalApplied,
+  vineyardTimeNow,
   vineyardToday,
 } from "./logic.js";
 
@@ -535,7 +536,7 @@ function manualScreen(state) {
         ${areas.map((a) => `<option value="area:${a.id}" ${edit.area_id === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}
       </select>
       <select name="task_id" required><option value="">Task</option>${tasks.map((t) => `<option value="${t.id}" ${edit.task_id === t.id ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select>
-      <div class="pair"><input name="start" type="time" value="${esc(edit.start || "")}" /><input name="end" type="time" value="${esc(edit.end || "")}" /></div>
+      <div class="pair">${timeField("start", "Start time", edit.start || (edit.id ? "" : vineyardTimeNow(state.vineyard.timezone)))}${timeField("end", "End time", edit.end || "")}</div>
       <input name="hours" inputmode="decimal" placeholder="Or just hours" value="${esc(edit.hours ?? "")}" />
       <input name="notes" placeholder="Notes" value="${esc(edit.notes || "")}" />
       <button class="big" type="submit">Save hours</button>
@@ -910,7 +911,7 @@ function settingsScreen(state) {
     ${manager ? `<h2>End of day</h2>
       <p class="note">Any clock still running stops itself at this time, Arizona time. It is 2:25 in the afternoon unless you change it.</p>
       <form class="form" id="eod-form">
-        <input name="eod_time" type="time" value="${esc(String(state.vineyard.eod_time || "14:25").slice(0, 5))}" />
+        ${timeField("eod_time", "End of day", String(state.vineyard.eod_time || "14:25").slice(0, 5))}
         <label>Days a person can fix their own hours <input name="edit_window_days" type="number" min="0" max="30" value="${state.vineyard.edit_window_days ?? 3}" /></label>
         <button class="big" type="submit">Save</button>
       </form>
@@ -1126,8 +1127,13 @@ function sprayForm(state) {
     <h2>Log a spray</h2>
     <p class="note">Required for the Arizona application log: applicator, AZ license, date, time, ranch and blocks, total acres, each product with its active ingredient, EPA number and total applied, the crop, and the REI.</p>
     ${limits.reiHours == null ? "" : `<p class="banner">Longest REI is ${limits.reiHours} hours${limits.reiName ? ` (${esc(limits.reiName)})` : ""}.${until ? ` Do not re-enter until ${esc(until)}.` : ""}${limits.phiDays == null ? "" : ` Longest PHI is ${limits.phiDays} days${limits.phiName ? ` (${esc(limits.phiName)})` : ""}.`}</p>`}
-    ${(state.data.sprayTemplates || []).filter((row) => !row.deleted_at).length ? `<label>Start from template <select name="template_id" data-act="use-template"><option value="">New mix</option>${(state.data.sprayTemplates || []).filter((row) => !row.deleted_at).map((row) => `<option value="${row.id}">${esc(row.name)}</option>`).join("")}</select></label>` : `<p class="meta">Save a mix as a template after you build one you will use again.</p>`}
     <form class="form" id="spray-record" novalidate>
+      <label class="time-field template-pick">Start from template
+        <select name="template_id" data-act="use-template">
+          <option value="">${(state.data.sprayTemplates || []).some((row) => !row.deleted_at) ? "Choose a saved mix" : "No saved mixes yet"}</option>
+          ${(state.data.sprayTemplates || []).filter((row) => !row.deleted_at).map((row) => `<option value="${row.id}">${esc(row.name)}</option>`).join("")}
+        </select>
+      </label>
       <select name="applicator_id" data-act="pick-applicator" class="${mark(state, "applicator_id")}">
         <option value="">Applicator</option>
         ${applicators.map((a) => `<option value="${a.id}" ${draft.applicator_id === a.id ? "selected" : ""}>${esc(a.name)}${a.az_license ? ` · ${esc(a.az_license)}` : ""}</option>`).join("")}
@@ -1135,7 +1141,7 @@ function sprayForm(state) {
       <input name="az_license" placeholder="AZ license number" value="${esc(draft.az_license || "")}" />
       ${String(draft.az_license || "").trim() ? "" : `<p class="banner" id="license-warn">AZ license # is missing. The spray can still be saved. A manager can fill the number in on Applicators.</p>`}
       <input name="date" type="date" class="${mark(state, "date")}" value="${esc(draft.spray_date || vineyardToday(state.vineyard.timezone))}" />
-      <div class="pair"><input name="start" type="time" class="${mark(state, "start")}" value="${esc(draft.started_time || "")}" /><input name="end" type="time" value="${esc(draft.ended_time || "")}" /></div>
+      <div class="pair">${timeField("start", "Start time", draft.started_time || vineyardTimeNow(state.vineyard.timezone), `class="${mark(state, "start")}"`)}${timeField("end", "End time", draft.ended_time || "")}</div>
       <div id="spray-blocks" class="${mark(state, "block")}">${blockChoices(state, draft.blockIds)}</div>
       <p id="spray-site"><strong>Site</strong> ${esc(draft.site_name || "Tick the blocks. The ranch and block names fill in here.")}</p>
       <input id="spray-acres" name="acres" inputmode="decimal" placeholder="Total acres" class="${mark(state, "acres")}" value="${esc(draft.total_acres || "")}" ${draft.acresOverride && (state.role === "manager" || state.role === "developer") ? "" : "readonly"} />
@@ -1160,6 +1166,10 @@ function sprayForm(state) {
       <button class="big" type="submit">Save spray</button>
     </form>
   `);
+}
+
+function timeField(name, label, value, extra = "") {
+  return `<label class="time-field">${label}<input name="${name}" type="time" value="${esc(value || "")}" ${extra}/></label>`;
 }
 
 function mark(state, name) {
@@ -1308,8 +1318,8 @@ function irrigationScreen(state) {
     <h2>Irrigation</h2>
     <p class="note">Tick every block on this set. The hours count on each of those blocks for the season.</p>
     <form class="form" id="irrigate-form">
-      <input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required />
-      <select name="hours"><option value="">Hours</option>${presets.map((n) => `<option value="${n}">${n} hours</option>`).join("")}<option value="other">Other</option></select>
+      <label class="time-field">Date<input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" /></label>
+      <label class="time-field">Hours<select name="hours"><option value="">Choose hours</option>${presets.map((n) => `<option value="${n}">${n} hours</option>`).join("")}<option value="other">Other</option></select></label>
       <input name="hours_other" inputmode="decimal" placeholder="Other hours" />
       <p class="note">This is water only. Fertigation is logged under Sprays.</p>
       ${blockChoices(state, state.preBlock ? [state.preBlock] : [])}
