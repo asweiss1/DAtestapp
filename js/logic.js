@@ -1821,10 +1821,10 @@ export function loadAmount(product, load, plan) {
 export function resistanceCodes(text) {
   const src = String(text || "");
   const found = new Set();
-  const chunks = src.match(/\b(?:FRAC|IRAC)\s+(?:P\s*)?\d+[A-Z]?(?:\s*\+\s*(?:P\s*)?\d+[A-Z]?)*/gi) || [];
+  const chunks = src.match(/\b(?:FRAC|IRAC)\s+(?:P\s*)?(?:M\s*)?\d+[A-Z]?(?:\s*\+\s*(?:P\s*)?(?:M\s*)?\d+[A-Z]?)*/gi) || [];
   for (const chunk of chunks) {
     const kind = chunk.match(/FRAC|IRAC/i)[0].toUpperCase();
-    const nums = chunk.match(/(?:P\s*)?\d+[A-Z]?/gi) || [];
+    const nums = chunk.match(/(?:P\s*)?(?:M\s*)?\d+[A-Z]?/gi) || [];
     for (const num of nums) found.add(`${kind} ${num.toUpperCase().replace(/\s+/g, "")}`);
   }
   return [...found];

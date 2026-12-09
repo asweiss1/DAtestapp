@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { allowsServiceWorker, demoCatalog, demoCrew, demoPay } from "../js/demo.js";
-import { laborCostFromWages } from "../js/logic.js";
+import { demoMixTemplates, demoPruning, demoSample, allowsServiceWorker, demoCatalog, demoCrew, demoPay } from "../js/demo.js";
+import { countStatus, laborCostFromWages, longPrunedLabel, mixLimits, resistanceCodes, resistanceWarnings } from "../js/logic.js";
 import { renderApp } from "../js/ui.js";
 
 // Copied from public.blocks / public.tasks / public.areas on project
@@ -236,4 +236,85 @@ test("demo loads the catalog in memory and skips the service worker off GitHub P
   assert.equal(allowsServiceWorker("127.0.0.1"), true);
   assert.equal(allowsServiceWorker("raw.githack.com"), false);
   assert.equal(allowsServiceWorker("cdn.jsdelivr.net"), false);
+});
+
+test("the Apr 9 mix is a template, pruning style is per row, and the demo has sample work", () => {
+  const template = demoMixTemplates()[0];
+  assert.equal(template.name, "Spring nutrients + sulfur (Apr 9, 2026 mix)");
+  assert.equal(template.application_type, "canopy");
+  const products = JSON.parse(template.products_json);
+  assert.deepEqual(products.map((row) => [row.product_name, row.amount, row.unit, row.rate_basis]), [
+    ["Fertibuff (likely Ferti-Buff 0-8-0)", "1", "qt", "per_100_gal"],
+    ["Puric", "8", "fl oz", "per_100_gal"],
+    ["Albion Metalosate Zinc Plus", "1", "qt", "per_100_gal"],
+    ["Solubor (Boron)", "1.25", "lb", "per_100_gal"],
+    ["Microthiol Disperss", "3", "lb", "per_100_gal"],
+  ]);
+  assert.equal(products.find((row) => row.product_name === "Puric").chemical_id, null);
+  assert.equal(products.find((row) => row.product_name === "Albion Metalosate Zinc Plus").chemical_id, null);
+  assert.equal(products.find((row) => row.product_name === "Microthiol Disperss").epa_reg, "70506-187");
+  assert.equal(mixLimits(products).reiHours, 24);
+  const form = renderApp({
+    ...screen("employee", "spray"),
+    param: "new",
+    sprayDraft: { products: [{}], blockIds: [], application_type: "canopy", crop: "Wine grapes" },
+    data: { ...screen("employee", "spray").data, sprayTemplates: demoMixTemplates(), chemicals: [], sprays: [], sprayBlocks: [], sprayProducts: [] },
+  });
+  assert.match(form, /Start from template/);
+  assert.match(form, /Spring nutrients \+ sulfur \(Apr 9, 2026 mix\)/);
+  assert.match(form, /Save as template/);
+
+  const catalog = demoCatalog();
+  const cab = catalog.blocks.find((row) => row.name === "DA Cabernet");
+  const petit = catalog.blocks.find((row) => row.name === "HM Petit Sirah");
+  const pruning = demoPruning();
+  assert.equal(longPrunedLabel(pruning, cab), "Long-pruned: all rows");
+  assert.equal(longPrunedLabel(pruning, petit), "Long-pruned: 16 of 40 rows");
+  const longTask = catalog.tasks.find((row) => row.slug === "long-pruning");
+  const grid = renderApp({
+    ...screen("manager", "task"),
+    param: `${cab.id}/${longTask.id}`,
+    data: { ...screen("manager", "task").data, pruning, blocks: catalog.blocks, tasks: catalog.tasks },
+  });
+  assert.match(grid, /class="long-tag">Long</);
+  const petitPage = renderApp({
+    ...screen("employee", "block"),
+    param: petit.id,
+    data: { ...screen("employee", "block").data, pruning, blocks: [petit] },
+  });
+  assert.match(petitPage, /Long-pruned: 16 of 40 rows/);
+  assert.match(petitPage, /Rows 1–16 are a stand-in/);
+  assert.doesNotMatch(petitPage, /Pruning style/);
+
+  const sample = demoSample();
+  assert.equal(countStatus(sample.rows, 2026, cab.id, longTask.id, "complete"), 40);
+  assert.equal(countStatus(sample.rows, 2026, petit.id, longTask.id, "complete"), 16);
+  const shoot = catalog.tasks.find((row) => row.slug === "shoot-thinning");
+  assert.equal(countStatus(sample.rows, 2026, petit.id, shoot.id, "complete"), 10);
+  assert.equal(countStatus(sample.rows, 2026, cab.id, shoot.id, "complete"), 0);
+  assert.deepEqual(sample.labor.map((row) => row.user_id).filter((id, index, all) => all.indexOf(id) === index).sort(), [
+    "d6000001-0000-4000-8000-000000000001",
+    "d6000002-0000-4000-8000-000000000002",
+    "d6000003-0000-4000-8000-000000000003",
+    "d6000004-0000-4000-8000-000000000004",
+  ].sort());
+  assert.ok(sample.sprays.some((row) => row.spray_date === "2026-04-09" && row.notes.includes("Apr 9")));
+  assert.equal(sample.watering.length, 2);
+  const home = renderApp({ ...screen("manager", "home"), demo: true });
+  assert.match(home, /id="sample-banner"/);
+  assert.match(home, /Sample data/);
+  assert.doesNotMatch(home, /\$18\.00/);
+
+  const past = resistanceWarnings(
+    [{ product_name: "Microthiol Disperss", resistance_group: "FRAC M2" }],
+    [catalog.blocks.find((row) => row.name === "HM Grenach").id],
+    sample.sprays,
+    sample.sprayBlocks,
+    sample.sprayProducts,
+    [],
+  );
+  assert.equal(resistanceCodes("FRAC M2")[0], "FRAC M2");
+  assert.match(past.join(" "), /FRAC M2/);
+  assert.match(readFileSync(new URL("../js/app.js", import.meta.url), "utf8"), /function saveTemplate/);
+  assert.match(readFileSync(new URL("../js/app.js", import.meta.url), "utf8"), /function applyTemplate/);
 });
