@@ -118,6 +118,61 @@ test("starting another job asks to close the open one", () => {
   assert.match(html, /Close it, then start/);
 });
 
+test("pay stays masked until Show pay, and a report preview hides dollars", () => {
+  const wages = [{ user_id: "u2", hourly_rate: 18, effective_from: "2026-01-01" }];
+  const members = [
+    { id: "m1", user_id: "u1", role: "manager", active: true },
+    { id: "m2", user_id: "u2", role: "employee", active: true },
+  ];
+  const hidden = renderApp(base({
+    route: "crew",
+    role: "manager",
+    data: { ...base().data, members, wages },
+  }));
+  assert.match(hidden, /Show pay/);
+  assert.match(hidden, /\$ ••••/);
+  assert.doesNotMatch(hidden, /\$18\.00/);
+  const revealed = renderApp(base({
+    route: "crew",
+    role: "manager",
+    payShown: true,
+    data: { ...base().data, members, wages },
+  }));
+  assert.match(revealed, /\$18\.00/);
+  assert.match(revealed, /Hide pay/);
+  const developer = renderApp(base({
+    route: "crew",
+    role: "developer",
+    data: { ...base().data, members, wages },
+  }));
+  assert.match(developer, /\$ ••••/);
+  assert.doesNotMatch(developer, /wage-form/);
+  assert.doesNotMatch(developer, /\$18\.00/);
+  const employee = renderApp(base({
+    route: "crew",
+    role: "employee",
+    data: { ...base().data, members, wages },
+  }));
+  assert.doesNotMatch(employee, /\$ ••••|Show pay|\$18/);
+  const report = renderApp(base({
+    route: "export",
+    role: "manager",
+    reports: { labor: { text: "Leaf pulling: 2 hrs · $44.00" } },
+  }));
+  assert.match(report, /\$ ••••/);
+  assert.doesNotMatch(report, /\$44\.00/);
+  const openReport = renderApp(base({
+    route: "export",
+    role: "manager",
+    payShown: true,
+    reports: { labor: { text: "Leaf pulling: 2 hrs · $44.00" } },
+  }));
+  assert.match(openReport, /\$44\.00/);
+  const src = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+  assert.match(src, /state\.payShown = false/);
+  assert.equal(src.includes("localStorage.setItem") && src.includes("payShown") && /localStorage\.setItem\([^)]*payShown/.test(src), false);
+});
+
 test("employees never see a wage field", () => {
   const more = renderApp({ ...base(), route: "more" });
   assert.doesNotMatch(more, /Crew/);
@@ -166,8 +221,9 @@ test("a manager can set a wage and a developer cannot see cost", () => {
   assert.doesNotMatch(devCrew, /Hourly wage/);
 
   const devExport = renderApp({ ...base(), route: "export", role: "developer" });
-  assert.match(devExport, /hours, not wages or cost/);
-  assert.doesNotMatch(devExport, /Labor cost uses/);
+  assert.match(devExport, /Show pay/);
+  assert.match(devExport, /Labor cost uses/);
+  assert.doesNotMatch(devExport, /hours, not wages or cost/);
 });
 
 test("a shared job lists who is on it and does not copy the same hours", () => {
@@ -220,7 +276,7 @@ test("a shared job lists who is on it and does not copy the same hours", () => {
   assert.match(home, /Add person/);
   assert.match(home, /Sam/);
   assert.match(home, /data-act="crew-off"/);
-  assert.match(home, />Check off</);
+  assert.match(home, />Leave task</);
   assert.doesNotMatch(home, />Off</);
   assert.match(home, /data-act="switch-task"/);
   assert.doesNotMatch(home, /data-href="#\/work">Start work/);
@@ -352,11 +408,13 @@ test("spray and water show weather, and heat shows on every page", () => {
   assert.match(water, /Cornville station/);
   assert.match(water, /https:\/\/www\.wunderground\.com\/weather\/us\/az\/cornville/);
   assert.match(water, /Heat today: 104°/);
-  assert.match(water, /Save hours/);
+  assert.match(water, /Log irrigation/);
+  assert.doesNotMatch(water, /Save hours/);
 
   const foliar = renderApp(base({ route: "block", param: "b1", tab: "foliar", weather, vineyard }));
   assert.match(foliar, /Now 104°/);
-  assert.match(foliar, /Log pass/);
+  assert.match(foliar, /Log a spray/);
+  assert.doesNotMatch(foliar, /Log pass/);
   assert.match(foliar, /Cornville station/);
 
   const tasks = renderApp(base({ route: "block", param: "b1", tab: "tasks", weather, vineyard }));
@@ -426,7 +484,7 @@ test("the home screen shows no personal hours total", () => {
   assert.match(html, /Did you know/);
   assert.doesNotMatch(html, /data-href="#\/work">Start work/);
   assert.match(html, /data-act="switch-task">Switch task/);
-  assert.match(html, />Check off</);
+  assert.match(html, />Leave task</);
   assert.doesNotMatch(html, />Off</);
   assert.match(html, /Clock is running/);
   assert.match(html, /Lunch out/);
@@ -468,7 +526,7 @@ test("Start work shows when nobody on this phone has a running job", () => {
   const idle = renderApp(base({ route: "home" }));
   assert.match(idle, /data-href="#\/work">Start work/);
   assert.doesNotMatch(idle, /data-act="switch-task"/);
-  assert.doesNotMatch(idle, />Check off</);
+  assert.doesNotMatch(idle, />Leave task</);
 
   const others = renderApp(base({
     route: "home",
@@ -485,7 +543,7 @@ test("Start work shows when nobody on this phone has a running job", () => {
   }));
   assert.match(others, /data-href="#\/work">Start work/);
   assert.doesNotMatch(others, /data-act="switch-task"/);
-  assert.match(others, />Check off</);
+  assert.match(others, />Leave task</);
   assert.match(others, /data-act="crew-done"/);
 });
 

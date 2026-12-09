@@ -18,15 +18,21 @@ const COLUMNS = {
   manager_requests: ["id", "vineyard_id", "user_id", "requested_by", "status", "decided_at", "decided_by", "client_updated_at"],
   invite_wages: ["invite_id", "vineyard_id", "hourly_rate", "client_updated_at"],
   areas: ["id", "vineyard_id", "name", "kind", "is_system", "sort_order", "archived", "client_updated_at", "deleted_at"],
-  blocks: ["id", "vineyard_id", "name", "variety", "row_count", "plant_count", "sort_order", "archived", "client_updated_at", "deleted_at"],
-  tasks: ["id", "vineyard_id", "slug", "label", "sort_order", "archived", "client_updated_at", "deleted_at"],
+  blocks: ["id", "vineyard_id", "name", "variety", "row_count", "plant_count", "acres", "acres_estimated", "sort_order", "archived", "client_updated_at", "deleted_at"],
+  tasks: ["id", "vineyard_id", "block_id", "slug", "label", "tracks_rows", "sort_order", "archived", "client_updated_at", "deleted_at"],
   passes: ["id", "vineyard_id", "name", "archived", "client_updated_at", "deleted_at"],
   pass_tasks: ["id", "vineyard_id", "pass_id", "task_id", "sort_order", "client_updated_at"],
-  chemicals: ["id", "vineyard_id", "name", "category", "sds_url", "is_system", "sort_order", "archived", "client_updated_at", "deleted_at"],
+  chemicals: ["id", "vineyard_id", "name", "category", "sds_url", "is_system", "sort_order", "archived", "maker", "active_ingredient", "epa_reg", "resistance_group", "signal_word", "rei_hours", "phi_days", "rei_note", "phi_note", "grape_rate", "season_max", "omri", "ppe", "registration_status", "label_url", "label_source", "formulation", "formulation_unverified", "client_updated_at", "deleted_at"],
   labor_entries: ["id", "vineyard_id", "user_id", "logged_by", "season_year", "work_date", "block_id", "area_id", "task_id", "pass_id", "pass_group_id", "crew_job_id", "entry_kind", "row_start", "row_end", "row_status", "started_at", "ended_at", "pause_seconds", "paused_at", "hours", "close_reason", "source", "notes", "client_updated_at", "deleted_at"],
   row_progress: ["id", "vineyard_id", "season_year", "block_id", "task_id", "row_number", "status", "updated_by", "client_updated_at"],
-  spray_logs: ["id", "vineyard_id", "season_year", "block_id", "kind", "spray_date", "chemical_id", "chemical_name", "rate", "volume", "tank", "notes", "rec_number", "photo_path", "rows_done", "created_by", "client_updated_at", "deleted_at"],
-  watering_logs: ["id", "vineyard_id", "season_year", "block_id", "log_date", "hours", "notes", "created_by", "client_updated_at", "deleted_at"],
+  spray_logs: ["id", "vineyard_id", "season_year", "block_id", "kind", "application_type", "spray_date", "started_time", "ended_time", "applicator_id", "applicator_name", "az_license", "site_name", "total_acres", "spray_gpa", "tank_gallons", "tank_count", "crop", "chemical_id", "chemical_name", "rate", "volume", "tank", "notes", "rec_number", "photo_path", "rows_done", "created_by", "client_updated_at", "deleted_at"],
+  spray_blocks: ["id", "vineyard_id", "spray_id", "block_id", "client_updated_at", "deleted_at"],
+  spray_products: ["id", "vineyard_id", "spray_id", "chemical_id", "product_name", "active_ingredient", "epa_reg", "amount", "unit", "rate_basis", "rate_note", "rate_off_label", "resistance_group", "total_applied", "rei_hours", "phi_days", "rei_note", "phi_note", "signal_word", "ppe", "formulation", "formulation_unverified", "sort_order", "client_updated_at", "deleted_at"],
+  spray_templates: ["id", "vineyard_id", "name", "application_type", "spray_gpa", "tank_gallons", "crop", "products_json", "client_updated_at", "deleted_at"],
+  row_pruning: ["id", "vineyard_id", "block_id", "row_number", "style", "client_updated_at", "deleted_at"],
+  watering_logs: ["id", "vineyard_id", "season_year", "block_id", "log_date", "hours", "irrigation_type", "notes", "created_by", "client_updated_at", "deleted_at"],
+  water_blocks: ["id", "vineyard_id", "watering_id", "block_id", "client_updated_at", "deleted_at"],
+  applicators: ["id", "vineyard_id", "profile_id", "name", "az_license", "license_expires", "active", "sort_order", "client_updated_at", "deleted_at"],
   weed_logs: ["id", "vineyard_id", "season_year", "block_id", "log_date", "hours", "notes", "created_by", "client_updated_at", "deleted_at"],
   harvest_samples: ["id", "vineyard_id", "season_year", "block_id", "sample_date", "rows_sampled", "brix", "ph", "ta", "notes", "created_by", "client_updated_at", "deleted_at"],
   equipment: ["id", "vineyard_id", "name", "notes", "make", "model", "serial", "year", "archived", "client_updated_at", "deleted_at"],
@@ -54,13 +60,14 @@ export function pickColumns(table, record) {
 export function tablesForRole(role) {
   const tables = [
     "vineyards", "areas", "blocks", "tasks", "passes", "pass_tasks", "chemicals",
-    "labor_entries", "row_progress", "spray_logs", "watering_logs", "weed_logs",
+    "labor_entries", "row_progress", "row_pruning", "spray_logs", "spray_blocks", "spray_products", "spray_templates", "watering_logs", "water_blocks", "weed_logs", "applicators",
     "harvest_samples", "equipment", "service_types", "service_logs", "variety_quotes",
     "wine_facts", "variety_notes", "contractors",
     "season_notes", "memberships",
   ];
   if (role === "manager" || role === "developer") tables.push("invites", "bug_reports", "manager_requests");
   if (role === "manager") tables.push("wage_rates", "invite_wages", "contractor_costs");
+  if (role === "developer") tables.push("wage_rates", "contractor_costs");
   return tables;
 }
 
@@ -154,9 +161,16 @@ export async function syncAll({ client, db, vineyardId, userId, role, season }) 
 
   const held = new Set((await outboxItems(db)).filter((item) => item.kind !== "photo").map((item) => `${item.table}:${item.key}`));
   const tables = tablesForRole(role);
+  const payTables = new Set(["wage_rates", "invite_wages", "contractor_costs"]);
   for (const table of tables) {
     const cursor = await kvGet(db, `cursor:${vineyardId}:${table}`);
-    const rows = await pullTable(client, table, vineyardId, cursor, [userId]);
+    let rows;
+    try {
+      rows = await pullTable(client, table, vineyardId, cursor, [userId]);
+    } catch (error) {
+      if (payTables.has(table)) continue;
+      throw error;
+    }
     const fresh = rows.filter((row) => !held.has(`${table}:${recordKey(table, row)}`));
     if (fresh.length) await putRecords(db, table, fresh);
     if (rows.length) {
@@ -171,9 +185,13 @@ export async function syncAll({ client, db, vineyardId, userId, role, season }) 
   const people = await pullTable(client, "profiles", vineyardId, null, ids);
   if (people.length) await putRecords(db, "profiles", people);
 
-  if (role === "manager") {
-    const { data, error } = await client.rpc("labor_cost_summary", { p_vineyard: vineyardId, p_season: season });
-    if (!error && data) await kvSet(db, `cost:${vineyardId}:${season}`, data);
+  if (role === "manager" || role === "developer") {
+    try {
+      const { data, error } = await client.rpc("labor_cost_summary", { p_vineyard: vineyardId, p_season: season });
+      if (!error && data) await kvSet(db, `cost:${vineyardId}:${season}`, data);
+    } catch {
+      // Pay stays hidden until this login is allowed to read the summary.
+    }
   }
 
   await kvSet(db, "lastSync", new Date().toISOString());

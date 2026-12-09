@@ -79,6 +79,10 @@ body { min-height: 100vh; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
 .crew-line { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: .35rem 0; }
 .crew-line button { min-height: 2.8rem; padding: .4rem .8rem; }
+.pay-mask {
+  min-height: 0; width: auto; padding: 0 .15rem; border: 0; background: none;
+  color: inherit; font: inherit; font-weight: 750; text-decoration: underline;
+}
 .big, .primary, .ghost, .danger {
   min-height: 3.4rem; border-radius: 12px; padding: .8rem 1rem; font-weight: 750; width: 100%;
 }
@@ -94,7 +98,13 @@ body { min-height: 100vh; }
 .meta, .muted { color: var(--muted); }
 .meta { margin: .15rem 0 0; font-size: .95rem; }
 .note { background: color-mix(in srgb, var(--accent) 8%, var(--card)); border-radius: 12px; padding: .85rem 1rem; }
-.timer { font-size: 2.4rem; font-variant-numeric: tabular-nums; margin: .2rem 0; font-weight: 760; }
+.timer, .load-amt { font-size: 2.4rem; font-variant-numeric: tabular-nums; margin: .2rem 0; font-weight: 760; }
+.long-tag { display: block; font-size: .62rem; font-weight: 750; letter-spacing: .02em; }
+.time-field { display: grid; gap: .28rem; font-weight: 750; font-size: .95rem; }
+.time-field input, .time-field select { min-height: 3.1rem; color: var(--ink); }
+.template-open { min-height: 4.4rem; font-size: 1.2rem; }
+.template-list { display: grid; gap: .55rem; }
+.template-list .tile { min-height: 4.8rem; font-size: 1.15rem; font-weight: 750; }
 .legend { display: flex; flex-wrap: wrap; gap: .45rem; }
 .swatch { display: inline-flex; align-items: center; gap: .35rem; font-size: .9rem; }
 .dot { width: 1.4rem; height: 1.4rem; border-radius: 6px; border: 1px solid rgba(0,0,0,.15); }
@@ -127,6 +137,9 @@ textarea { min-height: 7rem; }
 .theme-btn { min-height: 4.2rem; border-radius: 12px; border: 3px solid transparent; font-weight: 750; }
 .theme-btn.on { border-color: var(--ink); }
 .banner { padding: .7rem .9rem; border-radius: 10px; background: #fff6d8; color: #3f3408; }
+.spray-errors { position: sticky; bottom: .4rem; z-index: 3; }
+.spray-errors ul { margin: .35rem 0 0; padding-left: 1.1rem; }
+.bad, input.bad, select.bad, textarea.bad, #spray-blocks.bad { outline: 3px solid #a33; background: #fff1f0; }
 .heat { padding: .9rem 1rem; background: #9a3412; color: #fff7ed; font-size: 1.08rem; }
 .heat .heat-btn { margin-top: .55rem; background: #fff7ed; color: #9a3412; border-color: #fff7ed; }
 .weather { display: grid; gap: .28rem; padding: .75rem .85rem; }

@@ -45,9 +45,23 @@ import {
   rowStatus,
   seasonYear,
   slugify,
+  vineyardTimeNow,
   vineyardToday,
   zonedParts,
   addHours,
+  acreageSum,
+  applyChemical,
+  applyMixTemplate,
+  blockHasOwnTasks,
+  sprayApplicatorSnapshot,
+  sprayAcresFromTicks,
+  spraySite,
+  defaultRateUnit,
+  laborCostFromWages,
+  loadPlan,
+  parseGrapeRate,
+  spraySavedNotice,
+  validateSpray,
 } from "./logic.js";
 import { machineQuery, needsModel, partSearchUrl, pushPartRecent } from "./parts.js";
 import { BUNDLED_FACTS } from "./facts.js";
@@ -55,10 +69,10 @@ import { BUNDLED_NOTES, NOTE_FIELDS, noteForVariety } from "./notes.js";
 import { BUNDLED_QUOTES, varietyFull } from "./quotes.js";
 import { signedPhotoUrls, syncAll } from "./sync.js";
 import { tourSteps } from "./tour.js";
-import { renderApp } from "./ui.js";
+import { chemHits, mixSheetHtml, renderApp } from "./ui.js";
 import { fetchNwsWeather, heatAlert, vineyardPoint } from "./weather.js";
-import { allowsServiceWorker, demoCatalog } from "./demo.js";
-
+import { demoChemicals } from "./chemicals.js";
+import { allowsServiceWorker, DEMO_SAM_ID, demoApplicators, demoCatalog, demoCrew, demoMixTemplates, demoPay, demoPruning, demoSample } from "./demo.js";
 const KEY_BY_TABLE = {
   blocks: "blocks",
   tasks: "tasks",
@@ -87,6 +101,12 @@ const KEY_BY_TABLE = {
   wage_rates: "wages",
   bug_reports: "bugs",
   season_notes: "seasons",
+  applicators: "applicators",
+  spray_blocks: "sprayBlocks",
+  spray_products: "sprayProducts",
+  spray_templates: "sprayTemplates",
+  row_pruning: "pruning",
+  water_blocks: "waterBlocks",
 };
 
 const SESSION_KEY = "sb-skpburnqszcrwuftizsw-auth-token";
@@ -97,6 +117,7 @@ function emptyData() {
     labor: [], rows: [], sprays: [], watering: [], weeds: [], samples: [],
     equipment: [], serviceTypes: [], serviceLogs: [], quotes: [], facts: [], notes: [], contractors: [], contractorCosts: [],
     members: [], profiles: [], invites: [], managerRequests: [], wages: [], bugs: [], seasons: [],
+    applicators: [], sprayBlocks: [], sprayProducts: [], sprayTemplates: [], pruning: [], waterBlocks: [],
   };
 }
 
@@ -127,6 +148,7 @@ const state = {
   authMode: "in",
   installEvent: null,
   demo: false,
+  payShown: false,
   costRows: [],
   lastSync: null,
   pendingPaint: false,
@@ -178,7 +200,7 @@ function applyTheme(id) {
 function userIsTyping() {
   const active = document.activeElement;
   const root = document.getElementById("app");
-  return Boolean(active && root?.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
+  return Boolean(active && root?.contains(active) && active.type !== "checkbox" && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
 }
 
 function refreshReports() {
@@ -201,17 +223,22 @@ function refreshReports() {
     labor: state.data.labor,
     contractors: state.data.contractors,
     photoLinks,
-    includeCost: state.role === "manager",
+    includeCost: state.role === "manager" || state.role === "developer",
     laborMode: state.laborMode || "task",
-    costRows: state.costRows || [],
+    costRows: state.demo
+      ? laborCostFromWages({ year, labor: state.data.labor, wages: state.data.wages })
+      : (state.costRows || []),
+    sprayBlocks: state.data.sprayBlocks,
+    sprayProducts: state.data.sprayProducts,
+    waterBlocks: state.data.waterBlocks,
   });
 }
 
-function paint() {
+function paint({ force = false } = {}) {
   refreshReports();
   const root = document.getElementById("app");
   if (!root) return;
-  if (userIsTyping()) {
+  if (!force && userIsTyping()) {
     state.pendingPaint = true;
     return;
   }
@@ -220,10 +247,15 @@ function paint() {
   const timer = document.getElementById("live-timer");
   const job = openJobFor(state.data.labor, state.userId);
   if (timer && job) timer.textContent = formatDuration(elapsedSeconds(job));
+  if (state.sprayScroll) {
+    state.sprayScroll = false;
+    const target = document.querySelector("#spray-record .bad") || document.getElementById("spray-save-errors");
+    if (target && typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "center" });
+  }
 }
 
 function blankToNull(record) {
-  const nullable = /(_id|_at)$|^(photo_path|plant_count|hours|row_start|row_end|row_status|close_reason|year)$/;
+  const nullable = /(_id|_at)$|^(photo_path|plant_count|hours|acres|row_start|row_end|row_status|close_reason|year|rei_hours|phi_days|total_acres|tank_gallons|tank_count|license_expires)$/;
   for (const key of Object.keys(record)) {
     if (record[key] === "" && nullable.test(key) && key !== "client_id") record[key] = null;
   }
@@ -394,7 +426,7 @@ async function hydrate() {
   state.year = seasonYear(tz());
   state.outbox = (await outboxItems(db)).length;
   state.lastSync = await kvGet(db, "lastSync");
-  if (state.role === "manager" && state.vineyard) {
+  if ((state.role === "manager" || state.role === "developer") && state.vineyard) {
     state.costRows = (await kvGet(db, `cost:${state.vineyard.id}:${state.exportYear || state.year}`)) || [];
   } else {
     state.costRows = [];
@@ -689,6 +721,11 @@ function pickWork(kind, id) {
     state.flow.taskId = id;
     state.flow.passId = null;
   }
+  const task = state.data.tasks.find((row) => row.id === state.flow.taskId);
+  if (state.flow.blockId && task && task.tracks_rows === false) {
+    location.hash = `#/task/${state.flow.blockId}/${task.id}`;
+    return;
+  }
   if (state.flow.blockId) {
     state.flow.step = "row";
     paint();
@@ -705,15 +742,18 @@ function pickWork(kind, id) {
   else beginJob(next);
 }
 
-function addTask(label) {
+function addTask(label, blockId) {
   const text = String(label || "").trim();
   if (!text) return;
   let slug = slugify(text);
   if (state.data.tasks.some((t) => t.slug === slug)) slug = `${slug}-${crypto.randomUUID().slice(0, 4)}`;
   const sort = state.data.tasks.reduce((max, t) => Math.max(max, Number(t.sort_order) || 0), 0) + 1;
+  const own = blockId && blockHasOwnTasks(state.data.tasks, blockId);
   save("tasks", {
     id: crypto.randomUUID(),
     vineyard_id: state.vineyard.id,
+    block_id: own ? blockId : null,
+    tracks_rows: true,
     slug,
     label: text.slice(0, 80),
     sort_order: sort,
@@ -834,7 +874,9 @@ function parseHash() {
   if (head === "task" && parts[2]) return { route: "task", param: `${parts[1]}/${parts[2]}`, editId: null };
   if (head === "parts") return { route: "parts", param: parts[1] || "", editId: null };
   if (head === "learn" && parts[1]) return { route: "learn", param: parts[1], editId: null };
-  const known = ["work", "finish", "export", "more", "hours", "manual", "crew", "passes", "setup", "contractors", "maintenance", "settings", "bug", "bugs", "managers"];
+  if (head === "spray" && parts[1]) return { route: "spray", param: parts[1], editId: null, blockId: query.get("block") };
+  if (head === "irrigation") return { route: "irrigation", param: "", editId: null, blockId: query.get("block") };
+  const known = ["work", "finish", "export", "more", "hours", "manual", "crew", "passes", "setup", "contractors", "maintenance", "settings", "bug", "bugs", "managers", "sprays"];
   if (!parts.length) return { route: "home", param: "", editId: null };
   if (known.includes(head)) return { route: head, param: "", editId: head === "manual" ? query.get("edit") : null };
   return { route: "home", param: "", editId: null };
@@ -842,7 +884,18 @@ function parseHash() {
 
 function applyRoute() {
   const parsed = parseHash();
+  if (parsed.route !== state.route) state.payShown = false;
   if (parsed.route === "work" && state.route !== "work") state.flow = { step: "place", crew: {} };
+  if (parsed.route === "spray" && parsed.param === "new" && (state.route !== "spray" || state.param !== "new")) {
+    state.sprayDraft = emptySprayDraft();
+    if (parsed.blockId) {
+      state.sprayDraft.blockIds = [parsed.blockId];
+      syncDraftAcres(state.sprayDraft);
+    }
+    state.sprayErrors = [];
+    state.chemQuery = "";
+  }
+  if (parsed.route === "irrigation") state.preBlock = parsed.blockId || "";
   if (parsed.route === "block" && parsed.param !== state.param) {
     state.tab = "tasks";
     state.sprayId = null;
@@ -968,6 +1021,11 @@ function onClick(event) {
   else if (act === "complete") complete(el.dataset.status || "");
   else if (act === "crew-add") addCrew(el.dataset.job, el.dataset.user);
   else if (act === "crew-off") leaveCrew(el.dataset.id);
+  else if (act === "toggle-pay") {
+    if (state.role !== "manager" && state.role !== "developer") return;
+    state.payShown = !state.payShown;
+    paint();
+  }
   else if (act === "switch-task") {
     if (!openJobFor(state.data.labor, state.userId)) return;
     state.modal = { type: "switch-task" };
@@ -1088,6 +1146,63 @@ function onClick(event) {
     state.partQuery = query;
     rememberPart(state.param, { query, partNumber });
     window.open(url, "_blank", "noopener");
+  } else if (act === "ranch-all") {
+    document.querySelectorAll('#spray-record input[name="block"]').forEach((box) => {
+      if (box.dataset.ranch === el.dataset.ranch) box.checked = true;
+    });
+    readSprayDraft();
+    paint({ force: true });
+  } else if (act === "edit-acres") {
+    if (state.role !== "manager" && state.role !== "developer") return;
+    readSprayDraft();
+    state.sprayDraft.acresOverride = !state.sprayDraft.acresOverride;
+    paint();
+  } else if (act === "edit-total") {
+    readSprayDraft();
+    const line = state.sprayDraft.products[Number(el.dataset.line)];
+    if (line) line.total_override = true;
+    paint();
+  } else if (act === "prune-style") togglePrune(el.dataset.block, Number(el.dataset.row));
+  else if (act === "show-templates") {
+    readSprayDraft();
+    state.showTemplates = !state.showTemplates;
+    paint({ force: true });
+  } else if (act === "use-template") {
+    applyTemplate(el.dataset.id || el.value);
+  } else if (act === "save-template") saveTemplate();
+  else if (act === "loads-auto") {
+    if (state.sprayDraft) state.sprayDraft.tanksOverride = false;
+    readSprayDraft();
+    paint({ force: true });
+  } else if (act === "print") {
+    window.print();
+  } else if (act === "add-product") {
+    readSprayDraft();
+    state.sprayDraft.products.push({});
+    state.chemQuery = "";
+    paint();
+  } else if (act === "drop-product") {
+    readSprayDraft();
+    state.sprayDraft.products.splice(Number(el.dataset.line), 1);
+    paint();
+  } else if (act === "pick-chem") {
+    readSprayDraft();
+    const line = state.sprayDraft.products[Number(el.dataset.line)];
+    const chemical = state.data.chemicals.find((row) => row.id === el.dataset.id);
+    if (line && chemical) {
+      const picked = applyChemical(chemical, state.sprayDraft.application_type);
+      const parsed = parseGrapeRate(picked.grape_rate, state.sprayDraft.application_type);
+      Object.assign(line, picked, {
+        amount: parsed.ok ? String(parsed.min) : line.amount,
+        unit: parsed.ok ? parsed.unit : (line.unit || defaultRateUnit(picked.formulation)),
+        rate_basis: parsed.ok ? parsed.basis : (line.rate_basis || "per_acre"),
+        rate_off_label: false,
+        rate_note: "",
+        total_applied: line.total_applied,
+      });
+    }
+    state.chemQuery = "";
+    paint();
   } else if (act === "replay-tour") {
     state.tour = { step: 0, moved: true };
     paint();
@@ -1095,7 +1210,13 @@ function onClick(event) {
 }
 
 function onChange(event) {
-  const el = event.target.closest?.("[data-act]");
+  const raw = event.target;
+  if (raw?.name === "block" && raw.form?.id === "spray-record") {
+    readSprayDraft();
+    paint({ force: true });
+    return;
+  }
+  const el = raw?.closest?.("[data-act]") || event.target.closest?.("[data-act]");
   if (!el) return;
   if (el.dataset.act === "year") {
     const year = Number(el.value);
@@ -1103,7 +1224,42 @@ function onChange(event) {
       state.exportYear = year;
       loadExportCost(year).finally(() => paint());
     }
+  } else if (el.dataset.act === "pick-rate" || el.dataset.act === "spray-type" || el.dataset.act === "loads-edit") {
+    if (el.dataset.act === "loads-edit" && state.sprayDraft) state.sprayDraft.tanksOverride = true;
+    readSprayDraft();
+    if (el.dataset.act === "spray-type") applyLabelRates();
+    paint({ force: true });
+  } else if (el.dataset.act === "use-template") {
+    applyTemplate(el.dataset.id || el.value);
+  } else if (el.dataset.act === "pick-applicator") {
+    const person = (state.data.applicators || []).find((row) => row.id === el.value);
+    const snap = sprayApplicatorSnapshot(person);
+    const license = document.querySelector('#spray-record [name="az_license"]');
+    if (license) license.value = snap.az_license;
+    if (state.sprayDraft) {
+      state.sprayDraft.applicator_id = snap.applicator_id || "";
+      state.sprayDraft.applicator_name = snap.applicator_name;
+      state.sprayDraft.az_license = snap.az_license;
+    }
   }
+}
+
+function onInput(event) {
+  const el = event.target;
+  if (!(el instanceof HTMLElement)) return;
+  if (el.form?.id === "spray-record" && ["spray_gpa", "tank_gallons", "acres", "tank_count"].includes(el.name)) {
+    if (el.name !== "tank_count" && state.sprayDraft) state.sprayDraft.tanksOverride = false;
+    if (el.name === "tank_count" && state.sprayDraft) state.sprayDraft.tanksOverride = true;
+    readSprayDraft();
+    const sheet = document.getElementById("mix-sheet");
+    if (sheet && state.sprayDraft) sheet.outerHTML = mixSheetHtml(state.sprayDraft, state.sprayDraft.products || []);
+    return;
+  }
+  if (el.dataset.act !== "chem-find") return;
+  state.chemQuery = el.value;
+  state.chemLine = el.dataset.line;
+  const box = document.getElementById(`chem-hits-${el.dataset.line}`);
+  if (box) box.innerHTML = chemHits(state, el.dataset.line, el.value);
 }
 
 function onSubmit(event) {
@@ -1114,7 +1270,8 @@ function onSubmit(event) {
   const id = form.id;
   if (id === "signin-form") return signIn(fd);
   if (id === "signup-form") return signUp(fd);
-  if (id === "add-task") return addTask(fd.get("label"));
+  if (id === "add-task") return addTask(fd.get("label"), form.dataset.block);
+  if (id === "whole-block-form") return saveWholeBlock(fd);
   if (id === "add-water") return saveLog("watering_logs", fd);
   if (id === "add-weed") return saveLog("weed_logs", fd);
   if (id === "spray-form") return saveSpray(form, fd);
@@ -1140,6 +1297,10 @@ function onSubmit(event) {
   if (id === "eod-form") return saveEod(fd);
   if (id === "weather-form") return saveWeatherPlace(fd);
   if (id === "bug-form") return saveBug(fd);
+  if (id === "spray-record") return saveSprayMix(form, fd);
+  if (id === "spray-search") return searchSprays(fd);
+  if (id === "irrigate-form") return saveIrrigation(fd);
+  if (id === "applicator-form" || form.dataset.applicator) return saveApplicator(form, fd);
 }
 
 function saveLog(table, fd) {
@@ -1194,13 +1355,48 @@ function saveBlockMeta(fd) {
     return;
   }
   const plants = String(fd.get("plants") ?? "").trim();
+  const acresRaw = String(fd.get("acres") ?? "").trim();
+  const acres = acresRaw === "" ? null : Number(acresRaw);
+  const acresChanged = String(block.acres ?? "") !== String(acres ?? "");
   save("blocks", {
     ...block,
     variety: String(fd.get("variety") || "").trim(),
     row_count: rows,
     plant_count: plants === "" ? null : Number(plants),
+    acres,
+    acres_estimated: acresChanged ? false : Boolean(block.acres_estimated),
   });
   state.notice = "Block saved.";
+}
+
+function saveWholeBlock(fd) {
+  const [blockId, taskId] = String(state.param || "").split("/");
+  const task = state.data.tasks.find((row) => row.id === taskId);
+  if (!blockId || !task || task.tracks_rows !== false) return;
+  const date = String(fd.get("date") || "");
+  const hours = Number(fd.get("hours") || 0);
+  if (!date) return;
+  if (!Number.isFinite(hours) || hours < 0) {
+    state.notice = "Type the hours as a number.";
+    paint();
+    return;
+  }
+  const startedAt = combineDateAndTime(date, "08:00", tz());
+  const entry = buildManualEntry({
+    id: crypto.randomUUID(),
+    vineyardId: state.vineyard.id,
+    userId: state.userId,
+    season: state.year,
+    workDate: date,
+    blockId,
+    taskId,
+    startedAt,
+    endedAt: addHours(startedAt, hours),
+    notes: String(fd.get("notes") || ""),
+    completion: fd.get("done") === "on" ? "complete" : null,
+  });
+  save("labor_entries", entry);
+  state.notice = fd.get("done") === "on" ? "Marked done." : "Saved.";
 }
 
 function saveManual(fd) {
@@ -1856,7 +2052,7 @@ function renameTask(id) {
 }
 
 async function loadExportCost(year) {
-  if (state.role !== "manager" || !state.vineyard) {
+  if ((state.role !== "manager" && state.role !== "developer") || !state.vineyard) {
     state.costRows = [];
     return;
   }
@@ -2289,12 +2485,375 @@ function registerSW() {
   });
 }
 
+function togglePrune(blockId, rowNumber) {
+  if (state.role !== "manager" && state.role !== "developer") return;
+  const list = state.data.pruning || [];
+  const hit = list.find((row) => !row.deleted_at && row.block_id === blockId && Number(row.row_number) === Number(rowNumber));
+  save("row_pruning", {
+    id: hit?.id || crypto.randomUUID(),
+    vineyard_id: state.vineyard.id,
+    block_id: blockId,
+    row_number: Number(rowNumber),
+    style: hit?.style === "long" ? "spur" : "long",
+    deleted_at: null,
+  });
+}
+
+function syncDraftAcres(draft) {
+  if (!draft) return;
+  const chosen = (draft.blockIds || []).map((id) => state.data.blocks.find((block) => block.id === id)).filter(Boolean);
+  const sum = sprayAcresFromTicks(state.data.blocks, draft.blockIds);
+  draft.site_name = spraySite(chosen);
+  draft.missingAcres = sum.missing;
+  draft.estimatedAcres = sum.estimated;
+  if (!draft.acresOverride) draft.total_acres = sum.acres;
+}
+
+function applyLabelRates() {
+  const draft = state.sprayDraft;
+  if (!draft) return;
+  draft.products = (draft.products || []).map((product) => {
+    if (product.rate_off_label) return product;
+    const parsed = parseGrapeRate(product.grape_rate, draft.application_type);
+    if (!parsed.ok) return product;
+    return { ...product, amount: String(parsed.min), unit: parsed.unit, rate_basis: parsed.basis };
+  });
+}
+
+function applyTemplate(id) {
+  if (!id) return;
+  readSprayDraft();
+  const template = (state.data.sprayTemplates || []).find((row) => row.id === id && !row.deleted_at);
+  if (!template || !state.sprayDraft) return;
+  state.sprayDraft = applyMixTemplate(state.sprayDraft, template);
+  syncDraftAcres(state.sprayDraft);
+  state.showTemplates = false;
+  state.notice = state.sprayDraft.blockIds.length
+    ? `Started from ${template.name}.`
+    : `Started from ${template.name}. Tick the blocks.`;
+  paint({ force: true });
+}
+
+function saveTemplate() {
+  readSprayDraft();
+  const name = String(document.querySelector('#spray-record [name="template_name"]')?.value || "").trim();
+  if (!name) {
+    state.notice = "Name the template.";
+    paint({ force: true });
+    return;
+  }
+  const draft = state.sprayDraft;
+  save("spray_templates", {
+    id: crypto.randomUUID(),
+    vineyard_id: state.vineyard.id,
+    name: name.slice(0, 120),
+    application_type: draft.application_type || "canopy",
+    spray_gpa: draft.spray_gpa || "",
+    tank_gallons: draft.tank_gallons || "",
+    crop: draft.crop || "Wine grapes",
+    products_json: JSON.stringify(draft.products || []),
+    deleted_at: null,
+  });
+  state.notice = "Template saved on this phone.";
+  paint({ force: true });
+}
+
+function emptySprayDraft() {
+  return {
+    applicator_id: "",
+    applicator_name: "",
+    az_license: "",
+    spray_date: vineyardToday(tz()),
+    started_time: vineyardTimeNow(tz()),
+    ended_time: "",
+    blockIds: [],
+    site_name: "",
+    total_acres: "",
+    application_type: "canopy",
+    tank_gallons: "",
+    tank_count: "",
+    spray_gpa: "",
+    tanksOverride: false,
+    crop: "Wine grapes",
+    rec_number: "",
+    notes: "",
+    products: [{}],
+  };
+}
+
+function readSprayDraft() {
+  const form = document.getElementById("spray-record");
+  if (!form || !state.sprayDraft) return state.sprayDraft;
+  const fd = new FormData(form);
+  const draft = state.sprayDraft;
+  draft.applicator_id = String(fd.get("applicator_id") || "");
+  const person = (state.data.applicators || []).find((row) => row.id === draft.applicator_id);
+  const snap = person ? sprayApplicatorSnapshot(person) : null;
+  draft.applicator_name = snap?.applicator_name || "";
+  draft.az_license = String(fd.get("az_license") || snap?.az_license || "");
+  draft.spray_date = String(fd.get("date") || "");
+  draft.started_time = String(fd.get("start") || "");
+  draft.ended_time = String(fd.get("end") || "");
+  draft.blockIds = fd.getAll("block");
+  if (draft.acresOverride) draft.total_acres = String(fd.get("acres") || "");
+  syncDraftAcres(draft);
+  draft.application_type = String(fd.get("application_type") || "canopy");
+  draft.spray_gpa = String(fd.get("spray_gpa") || "");
+  draft.tank_gallons = String(fd.get("tank_gallons") || "");
+  const planned = loadPlan({
+    acres: draft.total_acres,
+    gallonsPerAcre: draft.spray_gpa,
+    tankGallons: draft.tank_gallons,
+  });
+  draft.tank_count = draft.tanksOverride ? String(fd.get("tank_count") || "") : (planned.ok ? String(planned.loadCount) : String(fd.get("tank_count") || ""));
+  draft.crop = String(fd.get("crop") || "");
+  draft.rec_number = String(fd.get("rec_number") || "");
+  draft.notes = String(fd.get("notes") || "");
+  draft.products = draft.products.map((product, i) => {
+    const parsed = parseGrapeRate(product.grape_rate, draft.application_type);
+    const choice = String(fd.get(`rate_${i}`) || "");
+    const off = parsed.ok && choice === "other";
+    return {
+    ...product,
+    product_name: String(fd.get(`product_name_${i}`) || ""),
+    active_ingredient: String(fd.get(`active_${i}`) || ""),
+    epa_reg: String(fd.get(`epa_${i}`) || ""),
+    amount: off ? String(fd.get(`rate_other_${i}`) || "") : choice,
+    unit: parsed.ok && String(fd.get(`basis_${i}`) || parsed.basis) === parsed.basis ? parsed.unit : String(fd.get(`unit_${i}`) || product.unit || ""),
+    rate_basis: String(fd.get(`basis_${i}`) || (parsed.ok ? parsed.basis : product.rate_basis || "per_acre")),
+    rate_off_label: off,
+    rate_note: off ? String(fd.get(`rate_note_${i}`) || "") : "",
+    total_applied: product.total_override ? String(fd.get(`total_${i}`) || "") : "",
+    rei_hours: fd.get(`rei_${i}`),
+    phi_days: fd.get(`phi_${i}`),
+    signal_word: String(fd.get(`signal_${i}`) || ""),
+    ppe: String(fd.get(`ppe_${i}`) || ""),
+    };
+  });
+  return draft;
+}
+
+async function saveSprayMix(form, fd) {
+  readSprayDraft();
+  const draft = state.sprayDraft;
+  const numeric = {
+    ...draft,
+    blockIds: draft.blockIds,
+    total_acres: draft.total_acres,
+    tank_gallons: draft.tank_gallons,
+    tank_count: draft.tank_count,
+    products: draft.products.map((product) => ({
+      ...product,
+      rei_hours: product.rei_hours === "" || product.rei_hours == null ? null : Number(product.rei_hours),
+      phi_days: product.phi_days === "" || product.phi_days == null ? null : Number(product.phi_days),
+    })),
+  };
+  const check = validateSpray(numeric);
+  state.sprayErrors = check.errors;
+  state.sprayFields = check.fields || [];
+  if (!check.ok) {
+    state.notice = "";
+    state.sprayScroll = true;
+    paint({ force: true });
+    return;
+  }
+  const licenseWarning = (check.warnings || [])[0] || "";
+  const photo = fd.get("photo");
+  const hasPhoto = photo && typeof photo === "object" && photo.size > 0;
+  if (hasPhoto && photo.size > 10 * 1024 * 1024) {
+    state.notice = "That photo is over 10 MB. Take a smaller one.";
+    paint();
+    return;
+  }
+  const sprayId = crypto.randomUUID();
+  const fileId = hasPhoto ? crypto.randomUUID() : null;
+  const photoPath = fileId ? `${state.vineyard.id}/${sprayId}/${fileId}` : null;
+  const first = numeric.products[0];
+  const kind = numeric.application_type === "herbicide" ? "herbicide" : "foliar";
+  save("spray_logs", {
+    id: sprayId,
+    vineyard_id: state.vineyard.id,
+    season_year: state.year,
+    block_id: numeric.blockIds[0],
+    kind,
+    application_type: numeric.application_type,
+    spray_date: numeric.spray_date,
+    started_time: numeric.started_time,
+    ended_time: numeric.ended_time,
+    applicator_id: numeric.applicator_id || null,
+    applicator_name: numeric.applicator_name,
+    az_license: numeric.az_license,
+    site_name: numeric.site_name,
+    total_acres: Number(numeric.total_acres),
+    tank_gallons: Number(numeric.tank_gallons),
+    tank_count: Number(numeric.tank_count),
+    crop: numeric.crop,
+    chemical_id: first.chemical_id || null,
+    chemical_name: first.product_name,
+    rate: first.amount ? `${first.amount} ${first.unit || ""}`.trim() : "",
+    volume: "",
+    tank: String(numeric.tank_gallons),
+    notes: numeric.notes,
+    rec_number: numeric.rec_number,
+    photo_path: photoPath,
+    rows_done: {},
+    created_by: state.userId,
+    deleted_at: null,
+  }, { paintNow: false });
+  numeric.blockIds.forEach((blockId) => {
+    save("spray_blocks", {
+      id: crypto.randomUUID(),
+      vineyard_id: state.vineyard.id,
+      spray_id: sprayId,
+      block_id: blockId,
+      deleted_at: null,
+    }, { paintNow: false });
+  });
+  numeric.products.forEach((product, index) => {
+    save("spray_products", {
+      id: crypto.randomUUID(),
+      vineyard_id: state.vineyard.id,
+      spray_id: sprayId,
+      chemical_id: product.chemical_id || null,
+      product_name: product.product_name,
+      active_ingredient: product.active_ingredient,
+      epa_reg: product.epa_reg,
+      amount: String(product.amount || ""),
+      unit: product.unit || "",
+      rate_basis: product.rate_basis || "",
+      total_applied: product.total_applied || "",
+      rei_hours: product.rei_hours,
+      phi_days: product.phi_days,
+      rei_note: product.rei_note || "",
+      phi_note: product.phi_note || "",
+      signal_word: product.signal_word || "",
+      ppe: product.ppe || "",
+      formulation: product.formulation || "",
+      formulation_unverified: Boolean(product.formulation_unverified),
+      sort_order: index + 1,
+      deleted_at: null,
+    }, { paintNow: false });
+  });
+  if (hasPhoto) {
+    state.photoUrls[photoPath] = URL.createObjectURL(photo);
+    if (db && !state.demo) {
+      try {
+        await putFile(db, { id: fileId, blob: photo, type: photo.type || "image/jpeg" });
+        await enqueue(db, {
+          id: `photo:${sprayId}`,
+          kind: "photo",
+          fileId,
+          vineyardId: state.vineyard.id,
+          sprayId,
+          table: "spray_logs",
+          key: sprayId,
+          at: new Date().toISOString(),
+          attempts: 0,
+        });
+        scheduleSync();
+      } catch (error) {
+        pushError(error);
+      }
+    }
+  }
+  state.sprayDraft = emptySprayDraft();
+  state.sprayErrors = [];
+  state.sprayFields = [];
+  state.pendingNotice = spraySavedNotice(state.demo, licenseWarning);
+  location.hash = "#/sprays";
+  paint({ force: true });
+}
+
+function searchSprays(fd) {
+  state.sprayFilter = {
+    date: String(fd.get("date") || ""),
+    blockId: String(fd.get("block") || ""),
+    product: String(fd.get("product") || ""),
+    type: String(fd.get("type") || ""),
+  };
+  paint();
+}
+
+function saveIrrigation(fd) {
+  const preset = String(fd.get("hours") || "");
+  const hours = preset === "other" ? Number(fd.get("hours_other")) : Number(preset);
+  const blockIds = fd.getAll("block");
+  if (!blockIds.length) {
+    state.notice = "Tick at least one block.";
+    paint();
+    return;
+  }
+  if (!Number.isFinite(hours) || hours < 0) {
+    state.notice = "Choose the hours, or type them.";
+    paint();
+    return;
+  }
+  const id = crypto.randomUUID();
+  save("watering_logs", {
+    id,
+    vineyard_id: state.vineyard.id,
+    season_year: state.year,
+    block_id: blockIds[0],
+    log_date: fd.get("date"),
+    hours,
+    irrigation_type: "water",
+    notes: String(fd.get("notes") || ""),
+    created_by: state.userId,
+    deleted_at: null,
+  }, { paintNow: false });
+  blockIds.forEach((blockId) => {
+    save("water_blocks", {
+      id: crypto.randomUUID(),
+      vineyard_id: state.vineyard.id,
+      watering_id: id,
+      block_id: blockId,
+      deleted_at: null,
+    }, { paintNow: false });
+  });
+  state.notice = "Irrigation saved on this phone.";
+  paint();
+}
+
+function saveApplicator(form, fd) {
+  if (state.role !== "manager" && state.role !== "developer") return;
+  const existingId = form.dataset.applicator;
+  const name = String(fd.get("name") || "").trim();
+  const license = String(fd.get("az_license") || "").trim();
+  if (!name) {
+    state.notice = "An applicator needs a name.";
+    paint();
+    return;
+  }
+  const current = existingId ? state.data.applicators.find((row) => row.id === existingId) : null;
+  const id = current?.id || crypto.randomUUID();
+  save("applicators", {
+    id,
+    vineyard_id: state.vineyard.id,
+    profile_id: String(fd.get("profile_id") || current?.profile_id || "") || null,
+    name,
+    az_license: license,
+    license_expires: String(fd.get("license_expires") || "") || null,
+    active: existingId ? fd.get("active") === "on" : true,
+    sort_order: current?.sort_order || (state.data.applicators.length + 1),
+    deleted_at: null,
+  }, { paintNow: false });
+  if (license) {
+    for (const spray of state.data.sprays || []) {
+      if (!spray.deleted_at && spray.applicator_id === id && !String(spray.az_license || "").trim()) {
+        save("spray_logs", { ...spray, az_license: license }, { paintNow: false });
+      }
+    }
+  }
+  state.notice = license ? (current ? "Applicator saved." : "Applicator added.") : "Applicator saved. AZ license # is missing until you add it here.";
+  paint();
+}
+
 function startDemo() {
   const flag = new URLSearchParams(location.search).get("demo");
   const role = flag === "manager" ? "manager" : flag === "developer" ? "developer" : "employee";
   const userId = "44444444-4444-4444-8444-444444444444";
   const vineyardId = "55555555-5555-4555-8555-555555555555";
-  const sam = "66666666-6666-4666-8666-666666666666";
+  const sam = DEMO_SAM_ID;
   state.demo = true;
   state.online = typeof navigator === "undefined" ? true : navigator.onLine;
   state.session = { user: { id: userId, email: "crew@da.test" } };
@@ -2336,13 +2895,45 @@ function startDemo() {
   }];
   state.data.tasks = catalog.tasks.map((row) => ({ ...row, vineyard_id: vineyardId }));
   state.data.areas = catalog.areas.map((row) => ({ ...row, vineyard_id: vineyardId }));
+  state.data.chemicals = demoChemicals().map((row) => ({ ...row, vineyard_id: vineyardId }));
+  state.data.applicators = demoApplicators().map((row) => ({ ...row, vineyard_id: vineyardId }));
   state.data.members = [{ id: "m1", user_id: userId, vineyard_id: vineyardId, role, active: true }];
   state.data.profiles = [state.profile];
   state.data.members.push({ id: "m2", user_id: sam, vineyard_id: vineyardId, role: "employee", active: true });
   state.data.profiles.push({ id: sam, display_name: "Sam", theme: "sage" });
-  if (role === "manager") {
-    state.data.wages = [{ id: "w1", user_id: sam, vineyard_id: vineyardId, hourly_rate: 18, effective_from: "2026-01-01" }];
+  const crewIds = { [sam]: sam };
+  demoCrew().forEach((person, index) => {
+    if (person.display_name === state.profile.display_name) {
+      crewIds[person.id] = userId;
+      return;
+    }
+    crewIds[person.id] = person.id;
+    state.data.profiles.push({ id: person.id, display_name: person.display_name, theme: "sage" });
+    state.data.members.push({
+      id: `m-crew-${index + 1}`,
+      user_id: person.id,
+      vineyard_id: vineyardId,
+      role: "employee",
+      active: true,
+    });
+  });
+  if (role === "manager" || role === "developer") {
+    state.data.wages = demoPay().map((row) => ({
+      ...row,
+      vineyard_id: vineyardId,
+      user_id: crewIds[row.user_id] || row.user_id,
+    }));
   }
+  state.data.pruning = demoPruning();
+  state.data.sprayTemplates = demoMixTemplates();
+  const sample = demoSample();
+  state.data.rows = sample.rows;
+  state.data.labor = sample.labor.map((row) => ({ ...row, user_id: crewIds[row.user_id] || row.user_id }));
+  state.data.sprays = sample.sprays;
+  state.data.sprayProducts = sample.sprayProducts;
+  state.data.sprayBlocks = sample.sprayBlocks;
+  state.data.watering = sample.watering;
+  state.data.waterBlocks = sample.waterBlocks;
   if (role === "developer") {
     state.data.managerRequests = [{
       id: "77777777-7777-4777-8777-777777777777",
@@ -2397,6 +2988,7 @@ function boot() {
   document.body.addEventListener("click", onClick);
   document.body.addEventListener("submit", onSubmit);
   document.body.addEventListener("change", onChange);
+  document.body.addEventListener("input", onInput);
   document.addEventListener("focusout", () => {
     setTimeout(() => {
       if (state.pendingPaint && !userIsTyping()) paint();
@@ -2406,7 +2998,7 @@ window.addEventListener("hashchange", () => {
   applyRoute();
   state.notice = state.pendingNotice || "";
   state.pendingNotice = "";
-  paint();
+  paint({ force: true });
 });
   window.addEventListener("online", () => {
     state.online = true;

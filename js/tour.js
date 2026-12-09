@@ -32,8 +32,8 @@ export function tourSteps(role, { elliott = TOUR_ELLIOTT_NUDGE } = {}) {
     },
     {
       id: "crew",
-      title: "Add someone, or check them off",
-      body: "Tap a name under Add person. Their clock starts then. Tap Check off when they leave. Done stops everyone still on the job.",
+      title: "Add someone, or leave the task",
+      body: "Tap a name under Add person. Their clock starts then. Tap Leave task when they leave. Done stops everyone still on the job.",
     },
     {
       id: "problem",
@@ -51,7 +51,7 @@ export function tourSteps(role, { elliott = TOUR_ELLIOTT_NUDGE } = {}) {
       {
         id: "wages",
         title: "Crew and wages",
-        body: "Managers only. More, then Crew. You add people and set each wage. The crew sees hours, not pay.",
+        body: "Managers only. More, then Crew. You add people and set each wage. Pay is hidden until you tap Show pay on that screen. The crew sees hours, not pay.",
       },
       {
         id: "cost",
@@ -69,7 +69,7 @@ export function tourSteps(role, { elliott = TOUR_ELLIOTT_NUDGE } = {}) {
     steps.push({
       id: "approve",
       title: "Manager requests and problem reports",
-      body: "More, then Manager requests. You approve or turn down a manager. Until you approve, they stay an employee. Problem reports are under More too. This login does not show wages or labor cost.",
+        body: "More, then Manager requests. You approve or turn down a manager. Until you approve, they stay an employee. Problem reports are under More too. Pay is hidden until you tap Show pay on that screen.",
     });
   }
   return steps;
