@@ -900,7 +900,7 @@ export function buildReports(input) {
       b.name,
       b.variety || "",
       b.row_count,
-      ...tasks.map((t) => `${countStatus(rows, year, b.id, t.id, "complete")}/${b.row_count}`),
+      ...tasks.map((t) => tasksForBlock(tasks, b.id).some((row) => row.id === t.id) ? taskProgressText(t, b, rows, labor, year) : ""),
       waterHours(b.id) || 0,
       weedHours(b.id) || 0,
       sample?.sample_date || "",
@@ -912,11 +912,8 @@ export function buildReports(input) {
     ovLines.push(b.name + (b.variety ? ` (${b.variety})` : ""));
     ovLines.push(
       `  Tasks: ${tasks
-        .map((t) => {
-          const done = countStatus(rows, year, b.id, t.id, "complete");
-          const partial = countStatus(rows, year, b.id, t.id, "partial");
-          return `${t.label} ${done}/${b.row_count}${partial ? ` (${partial} partial)` : ""}`;
-        })
+        .filter((t) => tasksForBlock(tasks, b.id).some((row) => row.id === t.id))
+        .map((t) => `${t.label} ${taskProgressText(t, b, rows, labor, year)}`)
         .join("; ")}`,
     );
     ovLines.push(`  Water: ${waterHours(b.id) || 0} hrs · Weed whacking: ${weedHours(b.id) || 0} hrs · Labor: ${laborHours || 0} hrs`);
@@ -1015,11 +1012,10 @@ export function buildReports(input) {
   for (const b of blocks) {
     blkLines.push(`=== ${b.name} ===`);
     blkLines.push(`Rows: ${b.row_count}${b.variety ? ` · ${b.variety}` : ""}`);
-    for (const t of tasks) {
-      const done = countStatus(rows, year, b.id, t.id, "complete");
-      const partial = countStatus(rows, year, b.id, t.id, "partial");
-      blkRows.push([year, b.name, "Task", "", t.label, `${done}/${b.row_count}`, partial ? `${partial} partial` : "", "", ""]);
-      blkLines.push(`  ${t.label}: ${done}/${b.row_count}${partial ? ` · ${partial} partial` : ""} · ${formatHours(sumTaskHours(labor, contractors, year, t.id, b.id)) || 0} hrs`);
+    for (const t of tasksForBlock(tasks, b.id)) {
+      const progress = taskProgressText(t, b, rows, labor, year);
+      blkRows.push([year, b.name, "Task", "", t.label, progress, "", "", ""]);
+      blkLines.push(`  ${t.label}: ${progress} · ${formatHours(sumTaskHours(labor, contractors, year, t.id, b.id)) || 0} hrs`);
     }
     blkLines.push(`  Watering: ${waterHours(b.id) || 0} hrs`);
     for (const w of watering.filter((x) => logTouches(x, b.id, waterLinks, "watering_id"))) {
@@ -1283,6 +1279,21 @@ export function tasksForBlock(tasks, blockId) {
   const rows = (tasks || []).filter((task) => task && !task.deleted_at && !task.archived);
   if (blockHasOwnTasks(tasks, blockId)) return rows.filter((task) => task.block_id === blockId);
   return rows.filter((task) => !task.block_id);
+}
+
+export function tracksRows(task) {
+  return task?.tracks_rows !== false;
+}
+
+export function wholeBlockDone(labor, year, blockId, taskId) {
+  return (labor || []).some((row) => !row.deleted_at && row.season_year === year && row.block_id === blockId && row.task_id === taskId && row.row_status === "complete");
+}
+
+function taskProgressText(task, block, rows, labor, year) {
+  if (!tracksRows(task)) return wholeBlockDone(labor, year, block.id, task.id) ? "Done" : "Not done";
+  const done = countStatus(rows, year, block.id, task.id, "complete");
+  const partial = countStatus(rows, year, block.id, task.id, "partial");
+  return `${done}/${block.row_count}${partial ? ` (${partial} partial)` : ""}`;
 }
 
 export function ranchOf(block) {

@@ -703,6 +703,11 @@ function pickWork(kind, id) {
     state.flow.taskId = id;
     state.flow.passId = null;
   }
+  const task = state.data.tasks.find((row) => row.id === state.flow.taskId);
+  if (state.flow.blockId && task && task.tracks_rows === false) {
+    location.hash = `#/task/${state.flow.blockId}/${task.id}`;
+    return;
+  }
   if (state.flow.blockId) {
     state.flow.step = "row";
     paint();
@@ -730,6 +735,7 @@ function addTask(label, blockId) {
     id: crypto.randomUUID(),
     vineyard_id: state.vineyard.id,
     block_id: own ? blockId : null,
+    tracks_rows: true,
     slug,
     label: text.slice(0, 80),
     sort_order: sort,
@@ -1200,6 +1206,7 @@ function onSubmit(event) {
   if (id === "signin-form") return signIn(fd);
   if (id === "signup-form") return signUp(fd);
   if (id === "add-task") return addTask(fd.get("label"), form.dataset.block);
+  if (id === "whole-block-form") return saveWholeBlock(fd);
   if (id === "add-water") return saveLog("watering_logs", fd);
   if (id === "add-weed") return saveLog("weed_logs", fd);
   if (id === "spray-form") return saveSpray(form, fd);
@@ -1295,6 +1302,36 @@ function saveBlockMeta(fd) {
     acres_estimated: acresChanged ? false : Boolean(block.acres_estimated),
   });
   state.notice = "Block saved.";
+}
+
+function saveWholeBlock(fd) {
+  const [blockId, taskId] = String(state.param || "").split("/");
+  const task = state.data.tasks.find((row) => row.id === taskId);
+  if (!blockId || !task || task.tracks_rows !== false) return;
+  const date = String(fd.get("date") || "");
+  const hours = Number(fd.get("hours") || 0);
+  if (!date) return;
+  if (!Number.isFinite(hours) || hours < 0) {
+    state.notice = "Type the hours as a number.";
+    paint();
+    return;
+  }
+  const startedAt = combineDateAndTime(date, "08:00", tz());
+  const entry = buildManualEntry({
+    id: crypto.randomUUID(),
+    vineyardId: state.vineyard.id,
+    userId: state.userId,
+    season: state.year,
+    workDate: date,
+    blockId,
+    taskId,
+    startedAt,
+    endedAt: addHours(startedAt, hours),
+    notes: String(fd.get("notes") || ""),
+    completion: fd.get("done") === "on" ? "complete" : null,
+  });
+  save("labor_entries", entry);
+  state.notice = fd.get("done") === "on" ? "Marked done." : "Saved.";
 }
 
 function saveManual(fd) {

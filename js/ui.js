@@ -35,6 +35,8 @@ import {
   sumPassHours,
   sumTaskHours,
   tasksForBlock,
+  tracksRows,
+  wholeBlockDone,
   totalApplied,
   vineyardToday,
 } from "./logic.js";
@@ -348,7 +350,10 @@ function blockScreen(state) {
       const done = countStatus(state.data.rows, state.year, block.id, t.id, "complete");
       const partial = countStatus(state.data.rows, state.year, block.id, t.id, "partial");
       const hrs = sumTaskHours(state.data.labor, state.data.contractors, state.year, t.id, block.id, true);
-      return `<button class="tile" type="button" data-act="go" data-href="#/task/${block.id}/${t.id}"><span><strong>${esc(t.label)}</strong><p class="meta">${done} of ${block.row_count} complete${partial ? ` · ${partial} partial` : ""} · ${esc(formatHours(hrs) || "0")} hours total</p></span></button>`;
+      const meta = tracksRows(t)
+        ? `${done} of ${block.row_count} complete${partial ? ` · ${partial} partial` : ""}`
+        : (wholeBlockDone(state.data.labor, state.year, block.id, t.id) ? "Done" : "Not done");
+      return `<button class="tile" type="button" data-act="go" data-href="#/task/${block.id}/${t.id}"><span><strong>${esc(t.label)}</strong><p class="meta">${meta} · ${esc(formatHours(hrs) || "0")} hours total</p></span></button>`;
     }).join("");
   } else if (tab === "water") {
     const waterRows = water.slice().sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)));
@@ -421,8 +426,26 @@ function taskScreen(state) {
   const done = countStatus(state.data.rows, state.year, block.id, task.id, "complete");
   const hrs = sumTaskHours(state.data.labor, state.data.contractors, state.year, task.id, block.id, true);
   const samples = state.data.samples.filter((s) => !s.deleted_at && s.block_id === block.id && s.season_year === state.year);
-  const harvest = task.slug === "harvest" || /harvest/i.test(task.label);
+  const harvest = tracksRows(task) && (task.slug === "harvest" || /harvest/i.test(task.label));
   const lead = state.role === "manager" || state.role === "developer";
+  if (!tracksRows(task)) {
+    const marked = wholeBlockDone(state.data.labor, state.year, block.id, task.id);
+    const logs = (state.data.labor || []).filter((row) => !row.deleted_at && row.block_id === block.id && row.task_id === task.id && row.season_year === state.year && !row.pass_id)
+      .sort((a, b) => String(b.work_date).localeCompare(String(a.work_date)));
+    return shell(state, `
+      <h2>${esc(task.label)}</h2>
+      <p class="meta">${esc(block.name)} · ${marked ? "Done" : "Not done"} · ${esc(formatHours(hrs) || "0")} hours total</p>
+      <p class="note">This is for the whole block. No rows.</p>
+      <form class="form" id="whole-block-form">
+        <input name="date" type="date" value="${vineyardToday(state.vineyard.timezone)}" required />
+        <input name="hours" inputmode="decimal" placeholder="Hours" />
+        <input name="notes" placeholder="Notes" />
+        <label class="check"><input type="checkbox" name="done" ${marked ? "checked" : ""}/> Mark done</label>
+        <button class="big" type="submit">Save</button>
+      </form>
+      <ul class="list">${logs.map((row) => `<li><div><strong>${esc(row.work_date)} · ${esc(formatHours(row.hours) || "0")} hrs</strong><p class="meta">${row.row_status === "complete" ? "Done" : "Logged"}${row.notes ? ` · ${esc(row.notes)}` : ""}</p></div></li>`).join("") || `<li><div>Nothing logged yet.</div></li>`}</ul>
+    `);
+  }
   return shell(state, `
     <h2>${esc(task.label)}</h2>
     <p class="meta">${esc(block.name)} · ${done} of ${block.row_count} complete · ${esc(formatHours(hrs) || "0")} hours total</p>

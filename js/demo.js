@@ -34,7 +34,11 @@ const DEMO_TASKS = [
   { id: "d2000007-0000-4000-8000-000000000007", slug: "rot-removal", label: "Rot removal", sort_order: 7, archived: false, deleted_at: null },
   { id: "d2000008-0000-4000-8000-000000000008", slug: "bird-nets-up", label: "Bird nets up", sort_order: 8, archived: false, deleted_at: null },
   { id: "d2000009-0000-4000-8000-000000000009", slug: "bird-nets-removed", label: "Bird nets removed", sort_order: 9, archived: false, deleted_at: null },
-  { id: "d2000010-0000-4000-8000-000000000010", slug: "harvest", label: "Harvest", sort_order: 10, block_id: null, archived: false, deleted_at: null },
+  { id: "d2000010-0000-4000-8000-000000000010", slug: "harvest", label: "Harvest", sort_order: 10, block_id: null, tracks_rows: true, archived: false, deleted_at: null },
+  { id: "d2000013-0000-4000-8000-000000000013", slug: "irrigation-repair", label: "Irrigation repair", sort_order: 13, block_id: null, tracks_rows: false, archived: false, deleted_at: null },
+  { id: "d2000014-0000-4000-8000-000000000014", slug: "fence-work", label: "Fence work", sort_order: 14, block_id: null, tracks_rows: false, archived: false, deleted_at: null },
+  { id: "d2000015-0000-4000-8000-000000000015", slug: "planting-replanting", label: "Planting/replanting", sort_order: 15, block_id: null, tracks_rows: true, archived: false, deleted_at: null },
+  { id: "d2000016-0000-4000-8000-000000000016", slug: "compost-spreading", label: "Compost spreading", sort_order: 16, block_id: null, tracks_rows: true, archived: false, deleted_at: null },
   { id: "d2000011-0000-4000-8000-000000000011", slug: "fence-work-repair", label: "Fence work / repair", sort_order: 11, block_id: "d1000016-0000-4000-8000-000000000016", archived: false, deleted_at: null },
   { id: "d2000012-0000-4000-8000-000000000012", slug: "tree-and-vegetation-removal", label: "Tree and vegetation removal", sort_order: 12, block_id: "d1000016-0000-4000-8000-000000000016", archived: false, deleted_at: null },
 ];

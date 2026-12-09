@@ -19,7 +19,7 @@ const COLUMNS = {
   invite_wages: ["invite_id", "vineyard_id", "hourly_rate", "client_updated_at"],
   areas: ["id", "vineyard_id", "name", "kind", "is_system", "sort_order", "archived", "client_updated_at", "deleted_at"],
   blocks: ["id", "vineyard_id", "name", "variety", "row_count", "plant_count", "acres", "acres_estimated", "sort_order", "archived", "client_updated_at", "deleted_at"],
-  tasks: ["id", "vineyard_id", "block_id", "slug", "label", "sort_order", "archived", "client_updated_at", "deleted_at"],
+  tasks: ["id", "vineyard_id", "block_id", "slug", "label", "tracks_rows", "sort_order", "archived", "client_updated_at", "deleted_at"],
   passes: ["id", "vineyard_id", "name", "archived", "client_updated_at", "deleted_at"],
   pass_tasks: ["id", "vineyard_id", "pass_id", "task_id", "sort_order", "client_updated_at"],
   chemicals: ["id", "vineyard_id", "name", "category", "sds_url", "is_system", "sort_order", "archived", "maker", "active_ingredient", "epa_reg", "resistance_group", "signal_word", "rei_hours", "phi_days", "rei_note", "phi_note", "grape_rate", "season_max", "omri", "ppe", "registration_status", "label_url", "label_source", "formulation", "formulation_unverified", "client_updated_at", "deleted_at"],

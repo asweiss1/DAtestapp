@@ -17,6 +17,7 @@ import {
   reentryUntil,
   spraySite,
   tasksForBlock,
+  tracksRows,
   sprayApplicatorSnapshot,
   sprayBlockIds,
   totalApplied,
@@ -499,6 +500,78 @@ test("General Vineyard Tasks has its own tasks and is outside select-all", () =>
   assert.match(report.blocks.text, /Weed whacking/);
   assert.match(report.blocks.csv, /Weed Whacking/);
   assert.match(report.labor.text, /Fence work \/ repair|2/);
+});
+
+test("vine blocks share row tasks and two whole-block tasks", () => {
+  const catalog = demoCatalog();
+  const vine = catalog.blocks.find((row) => row.name === "DA Tannat");
+  const general = catalog.blocks.find((row) => row.name === "General Vineyard Tasks");
+  const labels = tasksForBlock(catalog.tasks, vine.id).map((row) => row.label);
+  for (const label of ["Irrigation repair", "Fence work", "Planting/replanting", "Compost spreading", "Leaf pulling"]) {
+    assert.equal(labels.includes(label), true, label);
+  }
+  assert.equal(labels.includes("Fence work / repair"), false);
+  assert.equal(tasksForBlock(catalog.tasks, general.id).some((row) => row.label === "Irrigation repair"), false);
+  const repair = catalog.tasks.find((row) => row.label === "Irrigation repair");
+  const planting = catalog.tasks.find((row) => row.label === "Planting/replanting");
+  assert.equal(tracksRows(repair), false);
+  assert.equal(tracksRows(planting), true);
+  assert.equal(tracksRows(catalog.tasks.find((row) => row.label === "Leaf pulling")), true);
+  const page = renderApp({
+    route: "task",
+    param: `${vine.id}/${repair.id}`,
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    data: {
+      blocks: [vine],
+      tasks: catalog.tasks,
+      labor: [],
+      rows: [],
+      contractors: [],
+      samples: [],
+      quotes: [],
+      facts: [],
+    },
+  });
+  assert.match(page, /whole block/i);
+  assert.match(page, /Mark done/);
+  assert.match(page, /name="hours"/);
+  assert.match(page, /name="notes"/);
+  assert.doesNotMatch(page, /class="row-btn"/);
+  const plantingPage = renderApp({
+    route: "task",
+    param: `${vine.id}/${planting.id}`,
+    session: { user: { id: "u" } },
+    userId: "u",
+    vineyard: { id: "v", name: "DA Ranch", timezone: "America/Phoenix", eod_time: "14:25:00" },
+    role: "employee",
+    year: 2026,
+    online: true,
+    notice: "",
+    syncError: "",
+    outbox: 0,
+    syncing: false,
+    data: {
+      blocks: [vine],
+      tasks: catalog.tasks,
+      labor: [],
+      rows: [],
+      contractors: [],
+      samples: [],
+      quotes: [],
+      facts: [],
+    },
+  });
+  assert.match(plantingPage, /row-btn/);
+  assert.match(plantingPage, /of 40 complete/);
 });
 
 test("foliar and soil PHI lines stay distinct", () => {

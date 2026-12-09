@@ -36,6 +36,10 @@ const TASKS = [
   ["bird-nets-up", "Bird nets up", 8],
   ["bird-nets-removed", "Bird nets removed", 9],
   ["harvest", "Harvest", 10],
+  ["irrigation-repair", "Irrigation repair", 13],
+  ["fence-work", "Fence work", 14],
+  ["planting-replanting", "Planting/replanting", 15],
+  ["compost-spreading", "Compost spreading", 16],
 ];
 
 function screen(role, route, extra = {}) {
